@@ -159,7 +159,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 <!-- ===================== 2. 옷장 ===================== -->
 <section class="page" id="p-closet"><div class="wrap stack">
   <div class="head"><h1>옷장</h1><span class="muted small" id="count"></span></div>
-  <div class="row" style="align-items:center"><span class="small muted" style="flex:2">옷 1벌씩, 침대나 바닥처럼 단색 배경에 펼쳐 찍으면 분류가 정확해요.</span><button class="head-btn" id="bulkBtn" style="flex:1">여러 장 추가</button></div>
+  <div class="row" style="align-items:center"><span class="small muted">"+ 옷 추가"에서 사진을 여러 장 골라도 돼요. 옷 1벌씩, 침대나 바닥처럼 단색 배경에 펼쳐 찍으면 분류가 정확해요.</span></div>
   <input type="file" id="bulkFile" accept="image/*" multiple hidden>
   <div class="card" id="bulkBar" hidden><div id="bulkText" class="small"></div><div class="prog"><i id="bulkProg"></i></div></div>
   <div class="seg" id="catSeg"></div>
@@ -207,7 +207,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <div class="small muted">추천이 어떻게 나오는지 먼저 보고 싶을 때 써 보세요. 샘플만 골라서 지울 수 있어요.</div>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 0.3</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 0.3.1</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -534,7 +534,7 @@ function renderOutfit() {
   if (!tops || !bottoms) {
     box.innerHTML = '<div class="empty-box"><h3 style="font-size:18px">옷장에 옷을 넣어 주세요</h3><p class="muted">상의와 하의를 1벌 이상 등록하면 추천이 시작돼요.</p>' +
       '<div class="row"><button class="btn pri" id="goAdd">옷 추가하기</button><button class="btn" id="goSample">샘플로 보기</button></div></div>';
-    $('goAdd').onclick = () => openSheet(); $('goSample').onclick = addSamples; return;
+    $('goAdd').onclick = () => $('bulkFile').click(); $('goSample').onclick = addSamples; return;
   }
   if (!state.wx) { box.innerHTML = '<div class="muted">날씨를 받아오면 추천해 드릴게요.</div>'; return; }
   const c = state.combos[state.pick % state.combos.length];
@@ -897,7 +897,7 @@ $('sitSeg').onclick = e => { const b = e.target.closest('button'); if (!b) retur
 // 옷장
 $('catSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.filter = b.dataset.cat; renderCloset(); };
 $('closetGrid').onclick = e => { const b = e.target.closest('.item'); if (!b) return; openSheet(state.items.find(i => i.id === b.dataset.id)); };
-$('addBtn').onclick = () => openSheet();
+$('addBtn').onclick = () => $('bulkFile').click(); // 사진부터 고르기 (여러 장 가능)
 // 시트
 $('closeSheet').onclick = closeSheet;
 $('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
@@ -907,8 +907,14 @@ $('photoFile').onchange = async e => {
   try { draft.photo = await resizeImage(f); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
 };
 $('aiRedo').onclick = aiFillDraft;
-$('bulkBtn').onclick = () => $('bulkFile').click();
-$('bulkFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; bulkAdd(fs); };
+// 1장이면 바로 편집 화면, 여러 장이면 한꺼번에 등록
+$('bulkFile').onchange = async e => {
+  const fs = [...e.target.files]; e.target.value = '';
+  if (!fs.length) return;
+  if (fs.length > 1) { bulkAdd(fs); return; }
+  openSheet();
+  try { draft.photo = await resizeImage(fs[0]); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
+};
 // API 키
 const showKeyState = () => { const k = aiKey(); $('keyState').textContent = k ? '저장된 키: ' + k.slice(0, 10) + '…' + k.slice(-4) : '저장된 키가 없어요'; };
 $('aiModel').value = aiModel();
