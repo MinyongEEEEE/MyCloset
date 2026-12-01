@@ -65,6 +65,14 @@ h1,h2,h3{margin:0;line-height:1.2}
 .slot .lbl{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;padding:2px 8px;border-radius:999px}
 .slot .nm{padding:8px 10px;font-size:14px;font-weight:600}
 .slot.empty{display:grid;place-items:center;aspect-ratio:1/1;color:var(--sub);font-size:14px;text-align:center;padding:12px}
+/* 코디 보드 / 마네킹: 100 x 125 비율의 판 위에 옷 이미지를 % 좌표로 배치 */
+.board{position:relative;width:100%;aspect-ratio:4/5;background:#f7f6f3;border-radius:18px;overflow:hidden}
+.board img{position:absolute;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.12))}
+.board img.raw{object-fit:cover;border-radius:10px;filter:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.board svg{position:absolute;inset:0;width:100%;height:100%}
+.names{font-size:13px;color:var(--sub);line-height:1.6}
+.photo-pick.checker img{background:transparent}
+.photo-pick.checker,.checker{background-color:#fff;background-image:linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%),linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%);background-size:20px 20px;background-position:0 0,10px 10px}
 .why{margin:0;padding-left:18px;font-size:14px;color:var(--sub)}
 .row{display:flex;gap:8px}
 .row>*{flex:1}
@@ -203,11 +211,16 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </div>
   <div class="card stack">
+    <h3 style="font-size:17px">배경 지우기</h3>
+    <div class="small muted">예전에 올린 옷이나 배경이 덜 지워진 옷을 한 번에 다시 처리해요. 돈은 들지 않아요.</div>
+    <button class="btn" id="recutAll">전체 옷 배경 다시 지우기</button>
+  </div>
+  <div class="card stack">
     <h3 style="font-size:17px">샘플 데이터</h3>
     <div class="small muted">추천이 어떻게 나오는지 먼저 보고 싶을 때 써 보세요. 샘플만 골라서 지울 수 있어요.</div>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 0.3.1</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 0.4</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -215,6 +228,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   <div class="head" style="margin:0"><h2 id="sheetTitle">옷 추가</h2><button class="btn" id="closeSheet" style="min-height:40px">닫기</button></div>
   <button class="photo-pick" id="photoPick">사진 찍기 또는 앨범에서 고르기</button>
   <input type="file" id="photoFile" accept="image/*" hidden>
+  <div class="row" id="cutRow"><button class="head-btn" id="recutBtn">배경 다시 지우기</button><button class="head-btn" id="rawBtn">원본 사진 쓰기</button></div>
   <div class="row" style="align-items:center"><div class="ai-status" id="aiStatus" style="flex:2"></div><button class="head-btn" id="aiRedo" style="flex:1">AI로 다시 분석</button></div>
   <div class="field"><span class="lab">종류</span><div class="chips" id="fCat"></div></div>
   <div class="field"><span class="lab">세부 종류</span><div class="chips" id="fSub"></div></div>
@@ -324,7 +338,7 @@ const dbDel = (store, k) => tx(store, 'readwrite', s => s.delete(k));
 /* =========================================================
    [3] 앱 상태 + 작은 도우미 함수들
    ========================================================= */
-const state = { items: [], logs: [], day: 0, sit: '', wx: null, combos: [], pick: 0, filter: 'all', place: '' };
+const state = { view: 'board', items: [], logs: [], day: 0, sit: '', wx: null, combos: [], pick: 0, filter: 'all', place: '' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const todayStr = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('sv-SE'); }; // YYYY-MM-DD
@@ -332,6 +346,7 @@ const daysSince = d => d ? Math.floor((new Date(todayStr()) - new Date(d)) / 864
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+state.view = ls.get('view', 'board'); // 코디 보드 / 마네킹 중 마지막으로 본 화면
 
 /* =========================================================
    [4] 사진 처리
@@ -355,6 +370,101 @@ function resizeImage(file, max = 900) {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('사진을 읽지 못했어요')); };
     img.src = url;
   });
+}
+
+/* =========================================================
+   [4-1] 배경 지우기 (누끼) — 아이폰 안에서 처리, 비용 없음
+   1) 이미 투명 배경 사진(아이폰 '피사체 들어올리기')이면 그대로 사용
+   2) 아니면 사진 테두리 색을 배경색으로 보고,
+      테두리에서부터 비슷한 색을 따라 퍼져 나가며 지움 (flood fill)
+   3) 가장자리를 살짝 부드럽게 하고, 옷이 있는 부분만 잘라냄
+   - 지운 결과가 너무 적거나 많으면 실패로 보고 null (원본 사진 사용)
+   ========================================================= */
+function loadImg(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('사진을 읽지 못했어요')); i.src = src; });
+}
+const pic = it => it.cut && !it.noCut ? it.cut : it.photo;   // 화면에 쓸 이미지
+const isCut = it => !!(it.cut && !it.noCut);
+
+async function makeCut(src, max = 600) {
+  const img = await loadImg(src);
+  const r = Math.min(1, max / Math.max(img.width, img.height));
+  const W = Math.max(1, Math.round(img.width * r)), H = Math.max(1, Math.round(img.height * r)), N = W * H;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, W, H);
+  const im = g.getImageData(0, 0, W, H), d = im.data;
+  const edge = [];
+  for (let x = 0; x < W; x++) edge.push(x, (H - 1) * W + x);
+  for (let y = 1; y < H - 1; y++) edge.push(y * W, y * W + W - 1);
+  let alpha = new Uint8ClampedArray(N);
+
+  if (edge.filter(i => d[i * 4 + 3] < 20).length > edge.length * 0.5) {
+    for (let i = 0; i < N; i++) alpha[i] = d[i * 4 + 3];           // 1) 이미 투명
+  } else {
+    // 각 픽셀은 '바로 옆 배경 색'과만 비교 → 침대 시트처럼 조금씩 변하는 배경은 따라가고,
+    // 옷 경계처럼 색이 확 바뀌는 곳에서는 멈춤
+    const T = 30 * 30, T_SEED = 45 * 45;               // 주변 배경색과 차이 / 출발한 테두리 색과 차이
+    const ref = new Float32Array(N * 3);                // 픽셀마다 기억하는 주변 배경색
+    const seed = new Int32Array(N);                     // 어느 테두리 픽셀에서 출발했는지 (색이 너무 멀리 흘러가지 않게)
+    const isBg = new Uint8Array(N), q = new Int32Array(N); let qh = 0, qt = 0;
+    for (const i of edge) if (!isBg[i]) { isBg[i] = 1; q[qt++] = i; seed[i] = i; ref[i*3] = d[i*4]; ref[i*3+1] = d[i*4+1]; ref[i*3+2] = d[i*4+2]; }
+    // 테두리에 옷이 걸쳐 있으면 그 부분은 배경에서 제외 (테두리 색의 중앙값과 많이 다른 곳)
+    const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const bg = [0, 1, 2].map(k => med(edge.map(i => d[i * 4 + k])));
+    for (let n = 0; n < qt; n++) { const i = q[n]; const a = d[i*4] - bg[0], b = d[i*4+1] - bg[1], e = d[i*4+2] - bg[2]; if (a*a + b*b + e*e > 70 * 70) isBg[i] = 2; }
+    let w = 0; for (let n = 0; n < qt; n++) if (isBg[q[n]] === 1) q[w++] = q[n]; else isBg[q[n]] = 0; qt = w;
+    while (qh < qt) {
+      const i = q[qh++], x = i % W;
+      const r0 = ref[i*3], r1 = ref[i*3+1], r2 = ref[i*3+2], si = seed[i] * 4;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+        if (j < 0 || j >= N || isBg[j]) continue;
+        const a = d[j*4] - r0, b = d[j*4+1] - r1, e = d[j*4+2] - r2;
+        const sa = d[j*4] - d[si], sb = d[j*4+1] - d[si+1], se = d[j*4+2] - d[si+2];
+        if (a*a + b*b + e*e < T && sa*sa + sb*sb + se*se < T_SEED) {
+          isBg[j] = 1; q[qt++] = j; seed[j] = seed[i];
+          ref[j*3] = r0 * 0.9 + d[j*4] * 0.1; ref[j*3+1] = r1 * 0.9 + d[j*4+1] * 0.1; ref[j*3+2] = r2 * 0.9 + d[j*4+2] * 0.1;
+        }
+      }
+    }
+    const fg = N - qt;
+    if (fg < N * 0.04 || fg > N * 0.97) return null;
+    for (let i = 0; i < N; i++) alpha[i] = isBg[i] ? 0 : 255;
+    for (let pass = 0; pass < 2; pass++) {                             // 3) 가장자리 부드럽게
+      const o = new Uint8ClampedArray(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let sum = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < W && yy < H) { sum += alpha[yy * W + xx]; n++; }
+        }
+        o[y * W + x] = sum / n;
+      }
+      alpha = o;
+    }
+  }
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;                                 // 옷이 있는 범위
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (alpha[y * W + x] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  for (let i = 0; i < N; i++) d[i * 4 + 3] = Math.min(d[i * 4 + 3], alpha[i]);
+  g.putImageData(im, 0, 0);
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  let url = out.toDataURL('image/webp', 0.85);                          // 용량 작은 WebP, 안 되면 PNG
+  if (!url.startsWith('data:image/webp')) url = out.toDataURL('image/png');
+  return url;
+}
+
+// 파일 1개 → 원본(JPEG, AI 분류용) + 누끼(투명 배경)
+async function processFile(file) {
+  const photo = await resizeImage(file);
+  const url = URL.createObjectURL(file);
+  let cut = null;
+  try { cut = await makeCut(url); } catch {}
+  URL.revokeObjectURL(url);
+  return { photo, cut };
 }
 
 /* =========================================================
@@ -523,9 +633,39 @@ function renderWeather() {
     (tags.length ? '<div class="tips">' + tags.join('') + '</div>' : '');
 }
 
-function slot(label, it) {
+// 판(100 x 125) 위 좌표 [x, y, 너비, 높이]에 이미지 1개 놓기
+function place(it, [x, y, w, h], z, pos = 'center') {
   if (!it) return '';
-  return '<div class="slot"><span class="lbl">' + label + '</span><img src="' + it.photo + '" alt=""><div class="nm">' + esc(it.color) + ' ' + esc(it.sub) + '</div></div>';
+  return '<img class="' + (isCut(it) ? '' : 'raw') + '" alt="' + esc(it.color + ' ' + it.sub) + '" src="' + pic(it) + '" style="left:' + x + '%;top:' + (y / 1.25) + '%;width:' + w + '%;height:' + (h / 1.25) + '%;z-index:' + z + ';object-position:' + pos + '">';
+}
+const HEAD = ['비니', '캡모자'], FACE = ['안경', '선글라스'], NECK = ['목도리', '목걸이'];
+
+// A. 코디 보드: 누끼 딴 옷을 잡지 화보처럼 배치
+function boardView(c) {
+  const acc = c.acc || [];
+  const L = c.o
+    ? { o: [3, 3, 47, 60], t: [50, 2, 46, 38], b: [54, 40, 42, 56], s: [3, 96, 34, 24], bag: [34, 68, 24, 26], a: [[4, 66, 16, 18], [20, 70, 13, 15], [40, 100, 14, 14]] }
+    : { t: [4, 3, 52, 50], b: [54, 6, 42, 66], s: [56, 92, 38, 26], bag: [6, 60, 30, 30], a: [[38, 58, 15, 17], [38, 78, 15, 15], [10, 96, 15, 15]] };
+  return '<div class="board">' + place(c.o, L.o || [0, 0, 0, 0], 1) + place(c.t, L.t, 2) + place(c.b, L.b, 2) + place(c.s, L.s, 3) +
+    place(c.bag, L.bag, 3) + acc.map((a, k) => place(a, L.a[k] || L.a[0], 4)).join('') + '</div>';
+}
+
+// B. 마네킹: 사람 윤곽 위에 겹쳐 입히기 (아우터 안쪽에 상의가 보이게)
+function mannequinView(c) {
+  const acc = c.acc || [];
+  const body = '<svg viewBox="0 0 100 125" aria-hidden="true"><g fill="#e3e1da">' +
+    '<circle cx="50" cy="8" r="6.5"/><rect x="46.5" y="13" width="7" height="5"/>' +
+    '<path d="M31 18 H69 L74 22 L78 62 L72 63 L68 30 L67 58 L66 112 L54 112 L50 66 L46 112 L34 112 L33 58 L32 30 L28 63 L22 62 L26 22 Z"/>' +
+    '<rect x="32" y="112" width="15" height="5" rx="2"/><rect x="53" y="112" width="15" height="5" rx="2"/></g></svg>';
+  const others = acc.filter(a => ![...HEAD, ...FACE, ...NECK].includes(a.sub));
+  return '<div class="board">' + body +
+    place(c.b, [30, 54, 40, 62], 2, 'top') + place(c.s, [27, 108, 46, 15], 2) +
+    place(c.o, [20, 15, 60, 54], 3, 'top') + place(c.t, c.o ? [34, 16, 32, 42] : [23, 15, 54, 46], 4, 'top') +
+    acc.filter(a => NECK.includes(a.sub)).map(a => place(a, [36, 13, 28, 22], 5, 'top')).join('') +
+    acc.filter(a => HEAD.includes(a.sub)).map(a => place(a, [39, -1, 22, 11], 5, 'bottom')).join('') +
+    acc.filter(a => FACE.includes(a.sub)).map(a => place(a, [42, 5, 16, 6], 6)).join('') +
+    place(c.bag, [73, 50, 25, 26], 6) +
+    others.map((a, k) => place(a, [3, 88 + k * 16, 16, 14], 6)).join('') + '</div>';
 }
 
 function renderOutfit() {
@@ -543,12 +683,15 @@ function renderOutfit() {
   box.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:20px">' + (state.day ? '내일' : '오늘') + '의 코디</h2>' +
     '<span class="small muted">' + (state.pick % state.combos.length + 1) + ' / ' + state.combos.length + '</span></div>' +
-    '<div class="outfit">' + slot('아우터', c.o) + slot('상의', c.t) + slot('하의', c.b) + slot('신발', c.s) + slot('가방', c.bag) + (c.acc || []).map(a => slot('액세서리', a)).join('') + '</div>' +
+    '<div class="seg" id="viewSeg"><button data-v="board" class="' + (state.view === 'board' ? 'on' : '') + '">코디 보드</button><button data-v="body" class="' + (state.view === 'body' ? 'on' : '') + '">마네킹</button></div>' +
+    (state.view === 'body' ? mannequinView(c) : boardView(c)) +
+    '<div class="names">' + [c.o, c.t, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub)).join(' · ') + '</div>' +
     '<ul class="why">' + reasons(c).map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
     '<div class="row"><button class="btn" id="nextBtn">다른 조합</button>' +
     '<button class="btn dark" id="wearBtn">' + (worn ? '이걸로 바꿔 입기' : (state.day ? '내일 이걸로' : '오늘 이걸로 입기')) + '</button></div>' +
     (worn ? '<div class="small muted">이미 ' + (state.day ? '내일' : '오늘') + ' 입을 옷을 기록했어요. 누르면 이 코디로 바뀌어요.</div>' : '');
   $('nextBtn').onclick = () => { state.pick++; renderOutfit(); };
+  $('viewSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.view = b.dataset.v; ls.set('view', state.view); renderOutfit(); };
   $('wearBtn').onclick = () => wear(c);
 }
 
@@ -581,7 +724,7 @@ function renderCloset() {
   const list = state.items.filter(i => state.filter === 'all' || (state.filter === 'review' ? i.review : i.cat === state.filter)).sort((a, b) => b.createdAt - a.createdAt);
   $('closetGrid').innerHTML = list.length
     ? '<div class="grid">' + list.map(i =>
-        '<button class="item" data-id="' + esc(i.id) + '"><img src="' + i.photo + '" alt="" loading="lazy">' + (i.review ? '<span class="badge">확인</span>' : '') +
+        '<button class="item" data-id="' + esc(i.id) + '"><img src="' + pic(i) + '" alt="" loading="lazy" style="' + (isCut(i) ? 'object-fit:contain;padding:8px;background:#f7f6f3' : '') + '">' + (i.review ? '<span class="badge">확인</span>' : '') +
         '<div class="meta"><span class="dot" style="background:' + colorOf(i.color)[1] + '"></span><span class="t">' + esc(i.sub) + '</span>' +
         (['bag', 'acc'].includes(i.cat) ? '' : '<span class="warm">' + '●'.repeat(i.warmth) + '</span>') + '</div></button>').join('') + '</div>'
     : '<div class="card empty-box"><p class="muted">아직 등록한 옷이 없어요.<br>오른쪽 아래 버튼으로 추가해 보세요.</p></div>';
@@ -631,7 +774,11 @@ function closeSheet() { $('sheet').classList.remove('on'); draft = null; }
 
 function renderSheet() {
   $('aiRedo').style.display = draft.photo && aiKey() ? '' : 'none';
-  $('photoPick').innerHTML = draft.photo ? '<img src="' + draft.photo + '" alt="">' : '사진 찍기 또는 앨범에서 고르기';
+  $('photoPick').innerHTML = draft.photo ? '<img src="' + pic(draft) + '" alt="">' : '사진 찍기 또는 앨범에서 고르기';
+  $('photoPick').classList.toggle('checker', isCut(draft));
+  $('cutRow').style.display = draft.photo ? '' : 'none';
+  $('rawBtn').textContent = isCut(draft) ? '원본 사진 쓰기' : (draft.cut ? '누끼 사진 쓰기' : '원본 사진 쓰는 중');
+  $('rawBtn').disabled = !draft.cut;
   $('fWarmField').style.display = ['bag', 'acc'].includes(draft.cat) ? 'none' : '';
   $('fCat').innerHTML = Object.entries(CATS).map(([k, v]) => '<button data-v="' + k + '" class="' + (draft.cat === k ? 'on' : '') + '">' + v + '</button>').join('');
   $('fSub').innerHTML = SUBS[draft.cat].map(([n]) => '<button data-v="' + n + '" class="' + (draft.sub === n ? 'on' : '') + '">' + n + '</button>').join('');
@@ -789,8 +936,8 @@ async function bulkAdd(files) {
     while (next < list.length) {
       const idx = next++;
       try {
-        const photo = await resizeImage(list[idx]);
-        const item = { id: uid(), photo, cat: 'top', sub: '반팔티', warmth: 1, color: '블랙', styles: [], memo: '', createdAt: base + idx, lastWorn: null, review: true };
+        const { photo, cut } = await processFile(list[idx]);
+        const item = { id: uid(), photo, cut, cat: 'top', sub: '반팔티', warmth: 1, color: '블랙', styles: [], memo: '', createdAt: base + idx, lastWorn: null, review: true };
         if (useAI && !stopAI) {
           try { Object.assign(item, await classifyPhoto(photo)); }
           catch (e) { aiFail++; lastErr = e.message; if (e.fatal) stopAI = true; }
@@ -823,7 +970,6 @@ function sampleImage(cat, sub, hex) {
   else if (cat === 'shoes') { g.moveTo(50, 200); g.lineTo(60, 140); g.lineTo(130, 150); g.lineTo(250, 200); g.lineTo(250, 230); g.lineTo(50, 230); }
   else { const long = cat === 'outer'; g.moveTo(110, 45); g.lineTo(190, 45); g.lineTo(260, 95); g.lineTo(235, 130); g.lineTo(210, 115); g.lineTo(210, long ? 270 : 245); g.lineTo(90, long ? 270 : 245); g.lineTo(90, 115); g.lineTo(65, 130); g.lineTo(40, 95); }
   g.closePath(); g.fill();
-  g.fillStyle = '#555'; g.font = '600 22px sans-serif'; g.textAlign = 'center'; g.fillText(sub, 150, 292);
   return c.toDataURL('image/jpeg', 0.8);
 }
 async function addSamples() {
@@ -840,7 +986,8 @@ async function addSamples() {
   ];
   for (const [cat, sub, color, styles] of list) {
     const warmth = SUBS[cat].find(s => s[0] === sub)[1];
-    await dbPut('items', { id: uid(), photo: sampleImage(cat, sub, colorOf(color)[1]), cat, sub, warmth, color, styles, memo: '샘플', sample: true, createdAt: Date.now(), lastWorn: null });
+    const photo = sampleImage(cat, sub, colorOf(color)[1]);
+    await dbPut('items', { id: uid(), photo, cut: await makeCut(photo).catch(() => null), cat, sub, warmth, color, styles, memo: '샘플', sample: true, createdAt: Date.now(), lastWorn: null });
   }
   state.items = await dbAll('items'); toast('샘플 ' + list.length + '개를 넣었어요'); recompute();
 }
@@ -904,7 +1051,26 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 $('photoPick').onclick = () => $('photoFile').click();
 $('photoFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { draft.photo = await resizeImage(f); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
+  try { Object.assign(draft, await processFile(f), { noCut: false }); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
+};
+$('recutBtn').onclick = async () => {
+  if (!draft?.photo) return;
+  const c = await makeCut(draft.photo).catch(() => null);
+  if (c) { draft.cut = c; draft.noCut = false; toast('배경을 다시 지웠어요'); } else toast('배경을 구분하지 못했어요. 단색 배경에서 다시 찍어 보세요');
+  renderSheet();
+};
+$('rawBtn').onclick = () => { if (!draft?.cut) return; draft.noCut = !draft.noCut; renderSheet(); };
+$('recutAll').onclick = async () => {
+  const list = state.items; if (!list.length) { toast('옷이 없어요'); return; }
+  let ok = 0;
+  for (let k = 0; k < list.length; k++) {
+    $('recutAll').textContent = '처리 중 ' + (k + 1) + ' / ' + list.length;
+    const it = list[k];
+    const c = await makeCut(it.photo).catch(() => null);
+    if (c) { it.cut = c; it.noCut = false; ok++; await dbPut('items', it); }
+  }
+  $('recutAll').textContent = '전체 옷 배경 다시 지우기';
+  state.items = await dbAll('items'); toast(list.length + '벌 중 ' + ok + '벌 배경을 지웠어요'); recompute();
 };
 $('aiRedo').onclick = aiFillDraft;
 // 1장이면 바로 편집 화면, 여러 장이면 한꺼번에 등록
@@ -913,7 +1079,7 @@ $('bulkFile').onchange = async e => {
   if (!fs.length) return;
   if (fs.length > 1) { bulkAdd(fs); return; }
   openSheet();
-  try { draft.photo = await resizeImage(fs[0]); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
+  try { Object.assign(draft, await processFile(fs[0])); renderSheet(); aiFillDraft(); } catch (err) { toast(err.message); }
 };
 // API 키
 const showKeyState = () => { const k = aiKey(); $('keyState').textContent = k ? '저장된 키: ' + k.slice(0, 10) + '…' + k.slice(-4) : '저장된 키가 없어요'; };
