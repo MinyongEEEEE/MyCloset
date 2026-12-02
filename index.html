@@ -356,7 +356,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <div class="small muted">추천이 어떻게 나오는지 먼저 보고 싶을 때 써 보세요. 샘플만 골라서 지울 수 있어요.</div>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 1.7</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 1.7.1</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1526,12 +1526,17 @@ function mannequinView(c) {
   const others = acc.filter(a => ![...HEAD, ...FACE, ...NECK].includes(a.sub));
   const openTop = c.in && LAYER_OPEN.includes(c.t.sub);   // 열어 입는 셔츠 안에 이너
   const topBox = c.o ? [26, 15, 48, 46] : [23, 15, 54, 46];
+  const inBack = [topBox[0] + 2, 12, topBox[2] - 4, topBox[3] + 7], inOpen = [topBox[0] + 6, 16, topBox[2] - 12, topBox[3] - 4];
+  // 속티는 니트 윤곽 안쪽에만 그림. 니트 목선이 보이는 경우(니트가 겉 상의 / 열린 셔츠 안)만 가운데 목선을 살짝 보이게
+  const knitBox = c.in ? (openTop ? inOpen : inBack) : topBox;
+  const neckShows = c.u && (c.in || c.t).sub !== '터틀넥' && (!c.in || openTop);
+  const uBox = neckShows ? [knitBox[0] + 4, knitBox[1] - 1.2, knitBox[2] - 8, knitBox[3] - 4] : [knitBox[0] + 5, knitBox[1] + 2, knitBox[2] - 10, knitBox[3] - 6];
   // 겹치는 순서(아래→위): 하의·신발 2 → 뒤에 입는 이너 3 → 상의 4 → 열린 셔츠 5 → 아우터 6(앞을 벌려 안이 보이게) → 소품 7~8
   return '<div class="board">' + body +
     place(c.b, [30, 54, 40, 62], 2, 'top') + place(c.s, [27, 108, 46, 15], 2) +
-    (c.u ? place(c.u, [topBox[0] + 5, 13, topBox[2] - 10, topBox[3] + 4], 3, 'top') : '') +       // 속티: 목선·밑단만 살짝
-    (c.in && !openTop ? place(c.in, [topBox[0] + 2, 12, topBox[2] - 4, topBox[3] + 7], 4, 'top') : '') +
-    (openTop ? place(c.in, [topBox[0] + 6, 16, topBox[2] - 12, topBox[3] - 4], 4, 'top') + placeOpen(c.t, topBox, 6, 7) : place(c.t, topBox, 5, 'top')) +
+    (c.u ? place(c.u, uBox, 3, 'top', neckShows ? 'clip-path:inset(0 32% 0 32%);filter:none' : 'clip-path:inset(0 32% 0 32%);opacity:0') : '') +   // 속티: 목선 가운데만
+    (c.in && !openTop ? place(c.in, inBack, 4, 'top') : '') +
+    (openTop ? place(c.in, inOpen, 4, 'top') + placeOpen(c.t, topBox, 6, 7) : place(c.t, topBox, 5, 'top')) +
     placeOpen(c.o, [19, 14, 62, 56], 7, 9) +
     acc.filter(a => NECK.includes(a.sub)).map(a => place(a, [36, 13, 28, 22], 8, 'top')).join('') +
     acc.filter(a => HEAD.includes(a.sub)).map(a => place(a, [39, -1, 22, 11], 8, 'bottom')).join('') +
