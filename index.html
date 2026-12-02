@@ -279,7 +279,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   <div class="card stack">
     <h3 style="font-size:17px">레이어드</h3>
     <div class="small muted">켜면 셔츠 안에 반팔티, 니트 안에 셔츠처럼 겹쳐 입는 조합을 더 자주 추천해요.</div>
-    <div class="chips"><button id="likeLayer">레이어드 자주 입어요</button></div>
+    <div class="chips"><button id="likeLayer">레이어드 자주 입어요</button><button id="knitTee">니트 안엔 항상 티 받쳐 입기</button></div>
   </div>
   <div class="card stack">
     <h3 style="font-size:17px">내가 좋아하는 핏</h3>
@@ -356,7 +356,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <div class="small muted">추천이 어떻게 나오는지 먼저 보고 싶을 때 써 보세요. 샘플만 골라서 지울 수 있어요.</div>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 1.6</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 1.7</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1327,11 +1327,62 @@ function buildCombos(avoid = []) {   // avoid: 새로고침 때 방금 본 옷 i
   return picks;
 }
 
+/* ---------- 니트 안 속티 (사용자 기본 습관) ----------
+   가장 안쪽 상의가 니트면 맨살에 닿지 않게 티를 받쳐 입음 → 속티 칸(u)을 자동으로 채움
+   어떤 티가 나은지:
+   - 밝고 얇은 니트 안에 어두운 티는 비침 → 감점, 흰·아이보리·베이지 티 가산
+   - 어두운 니트는 목선에 흰 티가 살짝 보이면 깔끔 → 흰 티 가산
+   - 중간 톤(그레이·베이지 계열) 니트엔 회색 티가 자연스러움
+   - 코디에 이미 포인트 컬러가 있으면 포인트 티는 과함, 없으면 목선 포인트로 살짝 가산
+   - 터틀넥은 목이 가려서 비침만 따짐 / 한겨울(체감 5℃ 이하)엔 긴팔티 가산 */
+const isKnit = it => !!it && it.cat === 'top' && (['얇은 니트', '두꺼운 니트', '터틀넥'].includes(it.sub) || it.material === '니트' || it.material === '울');
+const knitTeeOn = () => ls.get('knitTee', true);
+const isTee = it => !!it && it.cat === 'top' && !isKnit(it) && (LAYER_TEE.includes(it.sub) || (it.layer && it.warmth <= 2));
+function teeScore(tee, base, c, wd) {
+  const kL = hsl(colorOf(base.color)[1])?.l ?? 50, tL = hsl(colorOf(tee.color)[1])?.l ?? 50;
+  const why = [];
+  let p = 0;
+  const thinLight = kL > 65 && base.warmth <= 3;
+  if (thinLight && tL < kL - 20) p += 3;   // 밝고 얇은 니트 → 어두운 티는 비침
+  if (thinLight && ['화이트', '아이보리', '베이지'].includes(tee.color)) { p -= 1; why.push('밝고 얇은 니트라 밝은 티를 받쳐야 안 비쳐요'); }
+  else if (kL > 65 && tL > 60) { p -= 0.5; why.push('밝은 니트엔 밝은 티로 톤을 맞췄어요'); }
+  if (base.sub !== '터틀넥') {
+    if (kL < 35 && ['화이트', '아이보리'].includes(tee.color)) { p -= 1.2; why.push('어두운 니트 목선에 흰 티가 살짝 보여 깔끔해요'); }
+    if (kL >= 35 && kL <= 65 && tee.color === '그레이') { p -= 0.6; why.push('중간 톤 니트엔 회색 티가 자연스럽게 이어져요'); }
+    if (tee.color === base.color) { p -= 0.4; why.push('니트와 같은 색이라 목선이 매끈해요'); }
+    if (!colorOf(tee.color)[2] && tee.color !== '패턴') {
+      const pts = [c.o, c.t, c.in, c.b, c.s].filter(Boolean).filter(i => !colorOf(i.color)[2]).length;
+      if (pts) { p += 2; } else { p -= 0.3; why.push(tee.color + ' 티가 목선에서 작은 포인트가 돼요'); }
+    }
+    if (tee.logo === 'big' || tee.pattern === '그래픽') p += 1;   // 목선으로 프린트가 보일 수 있음
+  } else why.push('터틀넥이라 티는 가려져요');
+  if (wd && wd.feel <= 5 && tee.sub === '긴팔티') { p -= 0.6; why.push('한겨울이라 긴팔티로 보온을 더했어요'); }
+  if (daysSince(tee.lastWorn) <= 1) p += 0.8;
+  return { p: p + Math.random() * 0.3, why };
+}
+function pickUnderTee(c, wd, exceptId) {
+  const base = c.in || c.t;
+  if (!knitTeeOn() || !isKnit(base)) return null;
+  const ex = exclFor(todayStr(state.day));
+  const old = exceptId != null ? state.items.find(i => i.id === exceptId) : null;
+  let pool = state.items.filter(i => isTee(i) && !i.stored && !ex.includes(i.id) && i !== c.t && i !== c.in && i.id !== exceptId);
+  if (old && pool.some(i => i.color !== old.color)) pool = pool.filter(i => i.color !== old.color);   // 바꾸기는 다른 색으로
+  if (!pool.length) return null;
+  const scored = pool.map(t => [t, teeScore(t, base, c, wd)]).sort((a, b) => a[1].p - b[1].p);
+  c.uWhy = scored[0][1].why[0] || (isKnit(base) && base.warmth >= 4 ? '두꺼운 니트라 무난한 기본 티로 충분해요' : '');
+  return scored[0][0];
+}
+function underReason(c) {
+  if (!c.u) return '';
+  return (c.in || c.t).sub + ' 안에 ' + c.u.color + ' ' + c.u.sub + '를 받쳐 입어요' + (c.uWhy ? ' — ' + c.uWhy : '');
+}
+
 // 코디 속 아이템 하나만 바꾸기: 나머지는 그대로 두고 그 자리에 가장 잘 맞는 다른 옷
 function swapItem(c, id) {
   const x = makeCtx(); if (!x) return null;
-  const slot = ['o', 't', 'in', 'b', 's', 'bag'].find(k => c[k]?.id === id) || ((c.acc || []).some(a => a.id === id) ? 'acc' : null);
+  const slot = ['o', 't', 'in', 'u', 'b', 's', 'bag'].find(k => c[k]?.id === id) || ((c.acc || []).some(a => a.id === id) ? 'acc' : null);
   if (!slot) return null;
+  if (slot === 'u') { const n = { ...c }; n.u = pickUnderTee(n, x.wd, id); return n.u ? n : null; }
   if (slot === 'bag' || slot === 'acc') {
     const cat = slot === 'bag' ? 'bag' : 'acc';
     const used = new Set([c.bag?.id, ...(c.acc || []).map(a => a.id)]);
@@ -1355,7 +1406,9 @@ function swapItem(c, id) {
   };
   const best = tryPool(pool) || (['o', 'in', 's'].includes(slot) ? tryPool([null]) : null);
   if (!best) return null;
-  return { ...best, bag: c.bag, acc: c.acc };
+  const n = { ...best, bag: c.bag, acc: c.acc };
+  n.u = pickUnderTee(n, x.wd);
+  return n;
 }
 
 // 가방·액세서리는 옷 조합이 정해진 뒤에 따로 골라 붙임
@@ -1379,6 +1432,7 @@ function addExtras(c, wd) {
   const weatherAcc = best(allAcc.filter(a => cold ? a.warmth >= 4 : sunny ? a.warmth === 1 : false)).slice(0, wd.base <= 4 ? 2 : 1);
   const daily = best(accs.filter(a => a.warmth === 3)).slice(0, 1);
   c.acc = [...weatherAcc, ...daily];
+  c.u = pickUnderTee(c, wd);
 }
 
 // 이 코디를 고른 이유 (화면에 보여줄 설명)
@@ -1408,6 +1462,7 @@ function reasons(c) {
     if (n) out.push("추구미 '" + pr.name + "' 느낌의 아이템이 " + n + '개 들어갔어요');
   }
   if (c.in) out.push(layerReason(c));
+  if (c.u) out.push(underReason(c));
   out.push(...detailReason(c, wd));
   const br = bodyReason(c); if (br) out.push(br);
   if (state.sit) out.push(state.sit + ' 자리에 맞춰 골랐어요');
@@ -1456,7 +1511,8 @@ function boardView(c) {
     ? { o: [3, 3, 47, 60], t: [50, 2, 46, 38], b: [54, 40, 42, 56], s: [3, 96, 34, 24], bag: [34, 68, 24, 26], a: [[4, 66, 16, 18], [20, 70, 13, 15], [40, 100, 14, 14]] }
     : { t: [4, 3, 52, 50], b: [54, 6, 42, 66], s: [56, 92, 38, 26], bag: [6, 60, 30, 30], a: [[38, 58, 15, 17], [38, 78, 15, 15], [10, 96, 15, 15]] };
   const inBox = c.o ? [72, 24, 26, 26] : [36, 34, 24, 26];
-  return '<div class="board">' + place(c.o, L.o || [0, 0, 0, 0], 1) + place(c.t, L.t, 2) + place(c.in, inBox, 3) + place(c.b, L.b, 2) + place(c.s, L.s, 3) +
+  const uBox = c.in ? (c.o ? [76, 50, 20, 20] : [40, 54, 18, 18]) : inBox;
+  return '<div class="board">' + place(c.o, L.o || [0, 0, 0, 0], 1) + place(c.t, L.t, 2) + place(c.in, inBox, 3) + place(c.u, uBox, 3) + place(c.b, L.b, 2) + place(c.s, L.s, 3) +
     place(c.bag, L.bag, 3) + acc.map((a, k) => place(a, L.a[k] || L.a[0], 4)).join('') + '</div>';
 }
 
@@ -1473,14 +1529,15 @@ function mannequinView(c) {
   // 겹치는 순서(아래→위): 하의·신발 2 → 뒤에 입는 이너 3 → 상의 4 → 열린 셔츠 5 → 아우터 6(앞을 벌려 안이 보이게) → 소품 7~8
   return '<div class="board">' + body +
     place(c.b, [30, 54, 40, 62], 2, 'top') + place(c.s, [27, 108, 46, 15], 2) +
-    (c.in && !openTop ? place(c.in, [topBox[0] + 2, 12, topBox[2] - 4, topBox[3] + 7], 3, 'top') : '') +
-    (openTop ? place(c.in, [topBox[0] + 6, 16, topBox[2] - 12, topBox[3] - 4], 3, 'top') + placeOpen(c.t, topBox, 5, 7) : place(c.t, topBox, 4, 'top')) +
-    placeOpen(c.o, [19, 14, 62, 56], 6, 9) +
-    acc.filter(a => NECK.includes(a.sub)).map(a => place(a, [36, 13, 28, 22], 7, 'top')).join('') +
-    acc.filter(a => HEAD.includes(a.sub)).map(a => place(a, [39, -1, 22, 11], 7, 'bottom')).join('') +
-    acc.filter(a => FACE.includes(a.sub)).map(a => place(a, [42, 5, 16, 6], 8)).join('') +
-    place(c.bag, [73, 50, 25, 26], 8) +
-    others.map((a, k) => place(a, [3, 88 + k * 16, 16, 14], 8)).join('') + '</div>';
+    (c.u ? place(c.u, [topBox[0] + 5, 13, topBox[2] - 10, topBox[3] + 4], 3, 'top') : '') +       // 속티: 목선·밑단만 살짝
+    (c.in && !openTop ? place(c.in, [topBox[0] + 2, 12, topBox[2] - 4, topBox[3] + 7], 4, 'top') : '') +
+    (openTop ? place(c.in, [topBox[0] + 6, 16, topBox[2] - 12, topBox[3] - 4], 4, 'top') + placeOpen(c.t, topBox, 6, 7) : place(c.t, topBox, 5, 'top')) +
+    placeOpen(c.o, [19, 14, 62, 56], 7, 9) +
+    acc.filter(a => NECK.includes(a.sub)).map(a => place(a, [36, 13, 28, 22], 8, 'top')).join('') +
+    acc.filter(a => HEAD.includes(a.sub)).map(a => place(a, [39, -1, 22, 11], 8, 'bottom')).join('') +
+    acc.filter(a => FACE.includes(a.sub)).map(a => place(a, [42, 5, 16, 6], 9)).join('') +
+    place(c.bag, [73, 50, 25, 26], 9) +
+    others.map((a, k) => place(a, [3, 88 + k * 16, 16, 14], 9)).join('') + '</div>';
 }
 
 function renderOutfit() {
@@ -1503,7 +1560,7 @@ function renderOutfit() {
     '<div class="seg" id="viewSeg"><button data-v="board" class="' + (state.view === 'board' ? 'on' : '') + '">코디 보드</button><button data-v="body" class="' + (state.view === 'body' ? 'on' : '') + '">마네킹</button></div>' +
     (state.view === 'body' ? mannequinView(c) : boardView(c)) +
     '<div class="small muted">아이템을 누르면 그것만 바꾸거나 오늘은 뺄 수 있어요</div>' +
-    '<div class="chips" id="itemChips">' + [c.o, c.t, c.in, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '">' + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</button>').join('') + '</div>' +
+    '<div class="chips" id="itemChips">' + [c.o, c.t, c.in, c.u, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '">' + (i === c.u ? '속: ' : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</button>').join('') + '</div>' +
     (state.selItem ? '<div class="row" id="itemAct"><button class="btn" data-a="swap">이것만 다른 걸로</button><button class="btn" data-a="excl">오늘은 빼기 (세탁 중 등)</button></div>' : '') +
     colorBox(c.ce) +
     (() => { const rs = reasons(c); return '<ul class="why">' + rs.slice(0, 3).map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
@@ -1552,10 +1609,10 @@ function renderOutfit() {
    [7-1] 코디북: 저장한 코디 + 직접 만들기
    - 코디는 옷 id만 저장 (사진은 옷장에 있는 걸 그대로 씀)
    ========================================================= */
-const obIds = c => ({ o: c.o?.id || null, t: c.t?.id || null, in: c.in?.id || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id) });
+const obIds = c => ({ o: c.o?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id) });
 function obCombo(r) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
-  return { o: by[r.o] || null, t: by[r.t] || null, in: by[r.in] || null, b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean) };
+  return { o: by[r.o] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean) };
 }
 // 저장한 코디가 오늘(선택한 날) 기온에 맞는지
 function fitsToday(c) {
@@ -1576,7 +1633,7 @@ function renderSaved() {
 }
 
 let ob = null; // 지금 만드는 코디
-const OB_SLOTS = [['o', 'outer', '아우터'], ['t', 'top', '상의'], ['in', 'top', '이너 (레이어드, 선택)'], ['b', 'bottom', '하의'], ['s', 'shoes', '신발'], ['bag', 'bag', '가방'], ['acc', 'acc', '액세서리 (3개까지)']];
+const OB_SLOTS = [['o', 'outer', '아우터'], ['t', 'top', '상의'], ['in', 'top', '이너 (레이어드, 선택)'], ['u', 'top', '속티 (니트 안, 선택)'], ['b', 'bottom', '하의'], ['s', 'shoes', '신발'], ['bag', 'bag', '가방'], ['acc', 'acc', '액세서리 (3개까지)']];
 function openBuilder(rec, actual = false) {
   ob = rec ? { ...rec, acc: [...(rec.acc || [])] } : { id: uid(), name: '', o: null, t: null, in: null, b: null, s: null, bag: null, acc: [], at: Date.now() };
   $('obTitle').textContent = actual ? '실제로 입은 옷으로 고치기' : rec ? '코디 보기·수정' : '코디 만들기';
@@ -1681,7 +1738,7 @@ function renderLearn() {
 // 착용 기록 저장: 날짜별 1개 (다시 누르면 덮어씀)
 async function wear(c) {
   const date = todayStr(state.day);
-  const ids = [c.o, c.t, c.in, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => i.id);
+  const ids = [c.o, c.t, c.in, c.u, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => i.id);
   const wd = dayWeather();
   await dbPut('logs', { date, ids, why: whyFor(c), temp: wd ? wd.min + '~' + wd.max + '℃' : '', sit: state.sit || '' });
   for (const it of state.items) {
@@ -2166,7 +2223,7 @@ async function runTrip() {
       const c = buildCombos()[0];
       if (!c) continue;
       const ids = obIds(c);
-      [ids.o, ids.t, ids.in, ids.b, ids.s, ids.bag, ...ids.acc].filter(Boolean).forEach(id => state.tripUsed[id] = (state.tripUsed[id] || 0) + 1);
+      [ids.o, ids.t, ids.in, ids.u, ids.b, ids.s, ids.bag, ...ids.acc].filter(Boolean).forEach(id => state.tripUsed[id] = (state.tripUsed[id] || 0) + 1);
       const d = new Date(start); d.setDate(d.getDate() + i);
       plan.push({ date: d.toLocaleDateString('sv-SE'), w: state.wdOverride, ids });
     }
@@ -2180,7 +2237,7 @@ async function runTrip() {
 function packList(trip) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
   const count = {};
-  for (const d of trip.plan) for (const id of [d.ids.o, d.ids.t, d.ids.in, d.ids.b, d.ids.s, d.ids.bag, ...(d.ids.acc || [])]) if (id && by[id]) count[id] = (count[id] || 0) + 1;
+  for (const d of trip.plan) for (const id of [d.ids.o, d.ids.t, d.ids.in, d.ids.u, d.ids.b, d.ids.s, d.ids.bag, ...(d.ids.acc || [])]) if (id && by[id]) count[id] = (count[id] || 0) + 1;
   const order = ['outer', 'top', 'bottom', 'shoes', 'bag', 'acc'];
   return Object.keys(count).map(id => by[id]).sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat)).map(it => ({ it, n: count[it.id] }));
 }
@@ -2392,7 +2449,10 @@ function planFor(force, avoid = []) {
       const c = obCombo(r);
       const ex = exclFor(date);
       if (!c.t || !c.b || [c.o, c.t, c.in, c.b, c.s].some(i => i && (i.stored || ex.includes(i.id)))) return null;
-      c.ce = colorEval([c.o, c.t, c.in, c.b, c.s]); return c;
+      c.ce = colorEval([c.o, c.t, c.in, c.b, c.s]);
+      if (!knitTeeOn() || !isKnit(c.in || c.t)) c.u = null;
+      else if (!c.u) c.u = pickUnderTee(c, dayWeather()); else c.uWhy = teeScore(c.u, c.in || c.t, c, dayWeather()).why[0] || '';
+      return c;
     }).filter(Boolean);
     if (combos.length) { state.planAt = pl.at; return combos; }
   }
@@ -2543,7 +2603,9 @@ $('fLogo').onclick = e => { const b = e.target.closest('button'); if (!b) return
 $('fMaterial').onclick = e => { const b = e.target.closest('button'); if (!b) return; draft.material = draft.material === b.dataset.v ? '' : b.dataset.v; draft.detailManual = true; renderSheet(); };
 $('fBrand').oninput = e => { draft.brand = e.target.value.trim().slice(0, 20); };
 { const drawLL = () => $('likeLayer').classList.toggle('on', !!ls.get('likeLayer', false)); drawLL();
-  $('likeLayer').onclick = () => { ls.set('likeLayer', !ls.get('likeLayer', false)); drawLL(); recompute(true); }; }
+  $('likeLayer').onclick = () => { ls.set('likeLayer', !ls.get('likeLayer', false)); drawLL(); recompute(true); };
+  const drawKT = () => $('knitTee').classList.toggle('on', knitTeeOn()); drawKT();
+  $('knitTee').onclick = () => { ls.set('knitTee', !knitTeeOn()); drawKT(); recompute(true); }; }
 $('saveBtn').onclick = saveDraft;
 $('delBtn').onclick = deleteDraft;
 // 설정
