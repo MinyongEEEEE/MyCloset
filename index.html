@@ -424,7 +424,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.12</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.13</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -643,11 +643,13 @@ const canMid = it => !!it && it.cat === 'outer' && (MID_SUBS.includes(it.sub) ||
 function midOk(mid, o) {
   if (!mid) return true;
   if (!o || mid === o || !canMid(mid) || !OVER_SUBS.includes(o.sub)) return false;
-  if (mid.warmth >= o.warmth) return false;
+  if (mid.warmth > o.warmth) return false;                                 // 같은 두께까지는 OK (두꺼운 니트 집업 + 울코트)
   if (['패딩조끼', '블레이저', '데님자켓'].includes(mid.sub) && ['숏패딩', '롱패딩'].includes(o.sub)) return false;
   return true;
 }
-const outerWarm = (o, mid) => !o ? 0 : Math.min(5.5, o.warmth + (mid ? (mid.warmth >= 3 ? 1 : .5) : 0));
+// v2.13: 니트 아우터(가디건·니트 집업)는 아무리 두꺼워도 혼자 입으면 바람이 통해서 보온 3까지만 인정 → 추운 날엔 코트 안에 입히게
+const knitOuter = o => !!o && o.cat === 'outer' && (o.sub === '가디건' || ['니트', '울'].includes(o.material));
+const outerWarm = (o, mid) => !o ? 0 : mid ? Math.min(5.5, o.warmth + (mid.warmth >= 3 ? 1 : .5)) : knitOuter(o) ? Math.min(3, o.warmth) : o.warmth;
 const badLayer = (t, inn) => !!(t && inn && isCollared(t) && isCollared(inn));
 /* 무드(분위기): 같은 무드끼리 묶이면 자연스러움. 옷마다 AI가 1~3개, 없으면 종류별 기본값 */
 const MOODS = ['미니멀', '캐주얼', '클래식', '스트릿', '아메카지', '워크웨어', '스포티'];
@@ -1750,6 +1752,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (L.badColors.has(pairKey(t.color, b.color))) score += 4;
   if (L.badFits.has(fitN(t) + '|' + fitN(b))) score += 3;
   if (o) score += itemPenalty({ ...o, warmth: outerWarm(o, mid) }, outerRule ? outerRule.range : [1, 2], 1) + outerPref(o, wd);
+  if (o && !mid && knitOuter(o) && outerRule && outerRule.range[0] >= 4) score += 2;   // 한겨울에 니트 아우터 하나만은 확실히 피하기
   if (mid) {
     score += itemPenalty({ ...mid, warmth: 3 }, [1, 5]) + 0.6 - (ls.get('likeLayer', false) ? 1 : 0);   // 기본은 살짝 감점(필요할 때만), 레이어드 좋아하면 가산
     if (fitN(mid) > fitN(o)) score += 2;                                    // 안 아우터가 겉보다 크면 불편
@@ -3575,9 +3578,17 @@ function rebuildPicks(picks, date, keepId) {
 /* 날짜별 추천: plans[날짜] = { key, picks, at, ai, anchor: { id, picks, at, ai } }
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
+// 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
+const ALGO_VER = '2.13';
 function planFor(force, avoid = []) {
   const date = todayStr(state.day), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
   const plans = ls.get('plans', {});
+  if (plans[date] && plans[date].ver !== ALGO_VER) {
+    const old = plans[date];
+    plans[date] = old.anchor ? { key, picks: [], at: Date.now(), ver: ALGO_VER, anchor: { id: old.anchor.id, picks: [] } } : undefined;
+    if (!plans[date]) delete plans[date];
+    ls.set('plans', plans);
+  }
   const pl = plans[date];
   const once = !!state.aiOnce; state.aiOnce = false;
   const allowAI = aiPickOn() && aiKey() && (once || !pl || !(pl.picks || []).length);
@@ -3590,7 +3601,7 @@ function planFor(force, avoid = []) {
       if (combos.length) { state.planAt = pl.anchor.at; state.planAi = !!pl.anchor.ai; return combos; }
     }
     const fresh = buildCombos(avoid, A);
-    pl.anchor = { id: A.id, picks: fresh.map(obIds), at: Date.now() };
+    pl.anchor = { id: A.id, picks: fresh.map(obIds), at: Date.now() }; pl.ver = ALGO_VER;
     ls.set('plans', plans);
     state.planAt = pl.anchor.at; state.planAi = false;
     if (fresh.length && aiPickOn() && aiKey() && once) setTimeout(() => aiStylist(date, key, A.id), 0);   // 고른 옷 모드는 사용자가 확인했을 때만
@@ -3603,7 +3614,7 @@ function planFor(force, avoid = []) {
   }
   const fresh = buildCombos(avoid);
   if (fresh.length) {
-    plans[date] = { key, picks: fresh.map(obIds), at: Date.now() };
+    plans[date] = { ...(plans[date]?.anchor ? { anchor: plans[date].anchor } : {}), key, picks: fresh.map(obIds), at: Date.now(), ver: ALGO_VER };
     for (const d of Object.keys(plans)) if (d < todayStr(-2)) delete plans[d];   // 오래된 건 정리
     ls.set('plans', plans);
     state.planAt = plans[date].at; state.planAi = false;
@@ -3615,7 +3626,7 @@ function planFor(force, avoid = []) {
 function startAnchor(id) {
   const date = todayStr(state.day), plans = ls.get('plans', {});
   const key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
-  plans[date] = { ...(plans[date] || { key, picks: [], at: Date.now() }), anchor: { id, picks: [] } };
+  plans[date] = { ...(plans[date] || { key, picks: [], at: Date.now(), ver: ALGO_VER }), anchor: { id, picks: [] } };
   ls.set('plans', plans);
   state.showAlt = true; state.selItem = null;
   computeLearn(); state.combos = planFor(false); state.pick = 0; renderAll();
