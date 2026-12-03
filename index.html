@@ -245,6 +245,16 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   .item .meta{font-size:12px;padding:5px 6px 6px}
   #itemAct .btn{font-size:13px;padding:0 6px}
 }
+.verdict{padding:12px 14px;border-radius:14px;background:var(--soft, #f1f0ec);font-weight:600}
+.verdict small{display:block;font-weight:400;color:var(--sub);margin-top:3px}
+.wish{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.wish:first-child{border-top:0}
+.wish .sw{width:34px;height:34px;border-radius:50%;flex:none;border:1px solid var(--line)}
+.wish .tx{flex:1;min-width:0}
+.wish .tx b{display:block}
+.wish .tx span{font-size:13px;color:var(--sub)}
+.match-top{display:flex;gap:12px;align-items:center}
+.match-top img,.match-top .sw{width:64px;height:64px;border-radius:12px;object-fit:contain;background:#f4f3ef;flex:none}
 .toast{position:fixed;left:50%;bottom:calc(150px + var(--bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
@@ -278,7 +288,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 <section class="page" id="p-closet"><div class="wrap stack">
   <div class="head"><h1>옷장</h1><span class="muted small" id="count"></span></div>
   <div class="row"><button class="btn" id="pasteBtn">붙여넣기로 추가</button><button class="btn" id="segBtn">착샷에서 옷 뽑기</button></div>
-  <button class="mini-btn" id="cutHelpBtn" style="align-self:flex-start">누끼 만드는 법</button>
+  <div class="minirow"><button class="mini-btn" id="buyBtn">살까 말까</button><button class="mini-btn" id="wishBtn">사면 좋을 옷</button><button class="mini-btn" id="cutHelpBtn">누끼 만드는 법</button></div>
   <input type="file" id="bulkFile" accept="image/*" multiple hidden>
   <div class="card" id="bulkBar" hidden><div id="bulkText" class="small"></div><div class="prog"><i id="bulkProg"></i></div></div>
   <div class="seg" id="catSeg"></div>
@@ -392,7 +402,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.5</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.6</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -462,6 +472,14 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 </div></div>
 
 <!-- ===================== 착샷에서 옷 뽑기 ===================== -->
+<div class="sheet" id="matchSheet"><div class="panel stack">
+  <div class="head" style="margin:0"><h2 id="matchTitle">살까 말까</h2><button class="btn" id="matchClose" style="min-height:40px;flex:none">닫기</button></div>
+  <div id="matchBody" class="stack"></div>
+</div></div>
+<div class="sheet" id="wishSheet"><div class="panel stack">
+  <div class="head" style="margin:0"><h2>사면 좋을 옷</h2><button class="btn" id="wishClose" style="min-height:40px;flex:none">닫기</button></div>
+  <div id="wishBody" class="stack"></div>
+</div></div>
 <div class="sheet" id="segSheet"><div class="panel stack">
   <div class="head" style="margin:0"><h2>착샷에서 옷 뽑기</h2><button class="btn" id="segClose" style="min-height:40px">닫기</button></div>
   <div class="small muted">모델 사진에서 옷만 뽑아요 · 처음 한 번은 준비에 시간이 걸려요</div>
@@ -1732,6 +1750,144 @@ async function aiStylist(date, key, anchorId = null) {
   if (seq === aiSeq) { state.aiBusy = false; renderOutfit(); }
 }
 
+/* ---------- 살까 말까 · 사면 좋을 옷 (v2.6) ----------
+   기준은 사용자가 정리해 준 색 조합 표(COLOR_GOOD)·레이어드 표(LAYER_GOOD) + 무드 + 지금 기온.
+   AI는 쓰지 않음 (살까 말까에서 사진을 넣으면 분류에만 1번) */
+const owned = () => state.items.filter(i => !i.stored && !i.trial);
+function partnersOf(c, pool = owned()) {
+  const out = [];
+  for (const it of pool) {
+    if (it.id === c.id) continue;
+    let why = '';
+    if (c.cat === 'top' && it.cat === 'bottom' && goodPair(c, it)) why = '하의';
+    else if (c.cat === 'bottom' && it.cat === 'top' && goodPair(it, c)) why = '상의';
+    else if (c.cat === 'outer' && it.cat === 'bottom' && goodPair(c, it)) why = '하의';
+    else if (c.cat === 'bottom' && it.cat === 'outer' && goodPair(it, c)) why = '아우터';
+    else if (c.cat === 'top' && it.cat === 'top' && layerAllowed(it, c) && layerGood(it, c)) why = it.sub + ' 안에';
+    else if (c.cat === 'top' && it.cat === 'top' && layerAllowed(c, it) && layerGood(c, it)) why = '안에 받쳐';
+    else if (c.cat === 'top' && it.cat === 'top' && KNIT_TOPS.includes(it.sub) && isTee(c) && layerGood(it, c)) why = '니트 속티';
+    else if (c.cat === 'top' && KNIT_TOPS.includes(c.sub) && it.cat === 'top' && isTee(it) && layerGood(c, it)) why = '속티';
+    else if (c.cat === 'outer' && c.sub === '가디건' && it.cat === 'top' && layerGood(c, it)) why = '가디건 안';
+    else if (c.cat === 'top' && it.cat === 'outer' && it.sub === '가디건' && layerGood(it, c)) why = '가디건 안';
+    if (why) out.push([it, why]);
+  }
+  return out;
+}
+// 거의 같은 옷 (같은 종류 + 같은 색 계열)
+const similarOf = c => owned().filter(i => i.id !== c.id && i.cat === c.cat && i.sub === c.sub && (layerKey(i.color) === layerKey(c.color) || (c.cat === 'bottom' && bottomKeys(i)[0] === bottomKeys(c)[0])));
+function closetMoods() {
+  const n = {}; for (const i of owned()) if (!['acc', 'bag'].includes(i.cat)) for (const m of moodsOf(i)) n[m] = (n[m] || 0) + 1;
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+}
+const nameOf = i => i.color + ' ' + i.sub;
+function openMatch(c) {
+  state.matchCand = c;
+  const parts = partnersOf(c), sim = similarOf(c), own = owned();
+  const orphan = new Set(own.filter(i => ['top', 'bottom'].includes(i.cat) && !partnersOf(i).length).map(i => i.id));
+  const rescued = parts.filter(([i]) => orphan.has(i.id));
+  const keep = [state.cands, state.candsA];
+  let combos = [];
+  try { combos = buildCombos([], c); } catch { combos = []; }
+  [state.cands, state.candsA] = keep;
+  const wd = dayWeather(), band = wd ? bandFor(wd.feel) : null;
+  const cm = closetMoods(), pr = state.useInspo && inspoProfile();
+  const moodOk = moodsOf(c).some(m => cm.includes(m) || pr?.moods?.includes(m));
+  const n = parts.length;
+  const verdict = sim.length && n < 6 ? ['비슷한 옷이 이미 있어요', sim.map(nameOf).slice(0, 2).join(', ') + '와 거의 같아요. 꼭 필요한지 한 번 더 생각해 보세요']
+    : n >= 4 || (rescued.length && n >= 2) ? ['사면 잘 입을 것 같아요', '가진 옷 ' + n + '벌과 정리해 둔 색·레이어드 조합이 맞아요']
+    : n >= 2 ? ['무난해요', '어울리는 옷이 ' + n + '벌 있어요']
+    : ['지금 옷장과는 짝이 적어요', n ? '정리해 둔 조합으로 맞는 옷이 ' + n + '벌뿐이에요' : '정리해 둔 색 조합으로 맞는 옷이 아직 없어요'];
+  const notes = [];
+  if (rescued.length) notes.push('지금 짝이 없는 ' + josa(rescued.slice(0, 2).map(([i]) => nameOf(i)).join(', '), '과', '와') + '도 어울려요');
+  notes.push(moodOk ? '무드가 지금 옷장(' + cm.join('·') + ')과 맞아요' : '무드가 지금 옷장(' + (cm.join('·') || '-') + ')과는 조금 달라요');
+  if (band && ['top', 'bottom'].includes(c.cat)) {
+    const r = c.cat === 'top' ? band.top : band.bottom, d = dist(c.warmth, r);
+    if (d) notes.push('지금 기온엔 ' + (c.warmth > r[1] ? '두꺼운' : '얇은') + ' 편이라 아래 코디는 참고용이에요');
+  }
+  const hero = c.photo ? '<img src="' + pic(c) + '" alt="">' : '<span class="sw" style="display:block;background:' + colorOf(c.color)[1] + '"></span>';
+  $('matchTitle').textContent = c.trial ? '살까 말까' : '이 옷이 있다면';
+  $('matchBody').innerHTML =
+    '<div class="match-top">' + hero + '<div><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + esc(moodsOf(c).join(' · ')) + '</div></div></div>' +
+    '<div class="verdict">' + verdict[0] + '<small>' + esc(verdict[1]) + '</small></div>' +
+    '<ul class="why">' + notes.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
+    (parts.length ? '<h3>어울리는 내 옷 ' + parts.length + '벌</h3><div class="chips">' + parts.slice(0, 14).map(([i, w]) => '<span class="chip-static">' + esc(nameOf(i)) + ' · ' + w + '</span>').join('') + '</div>' : '') +
+    (combos.length ? '<h3>이렇게 입을 수 있어요</h3>' + combos.map((k, i) => '<div class="small muted">코디 ' + (i + 1) + ' · 색 ' + '★'.repeat(k.ce.stars) + '</div><div class="chips" style="margin-bottom:6px">' +
+      [k.o, k.t, k.in, k.u, k.b, k.s].filter(Boolean).map(x => '<span class="chip-static"' + (x === c ? ' style="background:var(--ink);color:var(--bg)"' : '') + '>' + (x === k.u ? '속: ' : '') + esc(nameOf(x)) + '</span>').join('') + '</div>').join('') : '') +
+    (c.trial ? '<div class="row"><button class="btn pri" id="matchKeep">샀어요 · 옷장에 넣기</button></div>' : '');
+  if ($('matchKeep')) $('matchKeep').onclick = async () => {
+    const it = { ...c, id: uid(), createdAt: Date.now() }; delete it.trial;
+    await dbPut('items', it); state.items = await dbAll('items');
+    $('matchSheet').classList.remove('on'); toast('옷장에 넣었어요'); recompute();
+  };
+  $('matchSheet').classList.add('on');
+}
+// 사면 좋을 옷 후보 (종류 × 색)
+const WISH = {
+  top: [['셔츠', ['화이트', '스카이블루', '크림', '블랙']], ['얇은 니트', ['브라운', '네이비', '그레이', '차콜', '블랙', '버건디', '라이트그린', '레드']],
+    ['두꺼운 니트', ['브라운', '아이보리', '그레이', '네이비']], ['반팔티', ['옐로', '블랙', '그레이', '블루']], ['긴팔티', ['화이트', '블랙', '네이비']], ['맨투맨', ['그레이', '네이비', '아이보리']]],
+  bottom: [['청바지', ['연청', '중청', '진청', '블랙']], ['면바지', ['베이지', '카키', '크림', '브라운']], ['슬랙스', ['블랙', '차콜', '그레이', '베이지']]],
+  outer: [['울코트', ['블랙', '차콜', '네이비', '베이지', '브라운']], ['가디건', ['네이비', '차콜', '브라운', '라이트그린', '테라코타']], ['트렌치코트', ['베이지']], ['블루종', ['블랙', '카키']], ['셔츠자켓', ['카키', '브라운']]],
+  shoes: [['로퍼', ['블랙', '브라운']], ['스니커즈', ['화이트', '베이지', '블랙']], ['부츠', ['브라운', '블랙']]]
+};
+function wishList() {
+  const own = owned(), wd = dayWeather(), band = wd ? bandFor(wd.feel) : null, cm = closetMoods();
+  const orphan = new Set(own.filter(i => ['top', 'bottom'].includes(i.cat) && !partnersOf(i, own).length).map(i => i.id));
+  const res = [];
+  for (const [cat, list] of Object.entries(WISH)) for (const [sub, colors] of list) for (const color of colors) {
+    const c = { id: 'wish-' + cat + sub + color, cat, sub, color, warmth: (SUBS[cat].find(x => x[0] === sub) || [0, 2])[1], fit: 'regular', styles: [], wish: true };
+    if (similarOf(c).length) continue;
+    const mfit = moodsOf(c).some(m => cm.includes(m)) ? 1 : 0;
+    let parts = [], resc = [], v;
+    if (cat === 'shoes') {
+      const have = own.filter(i => i.cat === 'shoes');
+      if (have.some(i => i.sub === sub)) continue;
+      v = 2 + mfit + (have.length < 3 ? 1 : 0);
+    } else {
+      parts = partnersOf(c, own); resc = parts.filter(([i]) => orphan.has(i.id));
+      v = parts.length + resc.length * 1.5 + mfit;
+      if (band && cat === 'top') v *= dist(c.warmth, band.top) <= 1 ? 1 : 0.5;
+      if (band && cat === 'outer') v *= band.outer && dist(c.warmth, band.outer.range) <= 1 ? 1.2 : 0.6;
+      if (cat === 'outer' && coatPref() && COATS.includes(sub)) v += 1;
+    }
+    v -= own.filter(i => i.cat === cat && i.sub === sub).length * 0.4;   // 같은 종류가 이미 많으면 덜
+    if (v >= 2) res.push({ c, v, parts, resc });
+  }
+  res.sort((a, b) => b.v - a.v);
+  const pick = [], quota = { top: 3, bottom: 2, outer: 2, shoes: 1 }, usedSub = new Set(), usedCol = new Set();
+  for (const r of res) { if (!quota[r.c.cat] || usedSub.has(r.c.cat + r.c.sub) || usedCol.has(r.c.cat + r.c.color)) continue; pick.push(r); quota[r.c.cat]--; usedSub.add(r.c.cat + r.c.sub); usedCol.add(r.c.cat + r.c.color); }
+  // 액세서리: 없는 것 중 쓸모 있는 것
+  const hasAcc = x => own.some(i => i.cat === 'acc' && i.sub === x), acc = [];
+  const cold = wd && wd.feel <= 8;
+  if (!hasAcc('목도리') && cold) acc.push(['목도리', '그레이', '코트 위 포인트 + 보온. 블랙·차콜 아우터가 많으면 그레이나 버건디 체크']);
+  if (!hasAcc('벨트')) acc.push(['벨트', '브라운', '셔츠·니트 레이어드 때 허리선을 잡아줘요. 브라운 하나면 블랙·데님 다 맞아요']);
+  if (!hasAcc('비니') && cold) acc.push(['비니', '차콜', '캐주얼 날 마무리. 무채색이면 어디에나']);
+  if (!hasAcc('시계')) acc.push(['시계', '실버', '미니멀 코디에 작은 포인트']);
+  if (!own.some(i => i.cat === 'bag')) acc.push(['크로스백', '블랙', '가방이 아직 없어요. 블랙 크로스백이 가장 무난해요']);
+  return { pick, acc: acc.slice(0, 3), small: own.filter(i => ['top', 'bottom'].includes(i.cat)).length < 10 };
+}
+function wishReason(r) {
+  const by = w => r.parts.filter(([, x]) => x === w).map(([i]) => i);
+  const names = list => [...new Set(list.map(nameOf))].slice(0, 2).join(', ');
+  const out = [];
+  const bots = by('하의'), tops = by('상의');
+  if (bots.length) out.push('하의 ' + bots.length + '벌(' + names(bots) + ')과 좋은 색 조합');
+  if (tops.length) out.push('상의 ' + tops.length + '벌(' + names(tops) + ')과 좋은 색 조합');
+  const lay = r.parts.filter(([, x]) => !['하의', '상의', '아우터'].includes(x));
+  if (lay.length) out.push(josa(names(lay.map(([i]) => i)), '과', '와') + ' 레이어드 색이 맞아요');
+  if (r.resc.length) out.push('짝이 없던 ' + josa(nameOf(r.resc[0][0]), '과', '와') + '도 맞아요');
+  if (r.c.cat === 'shoes') out.push('지금 신발 구성에 없는 종류예요');
+  return out.join(' · ');
+}
+function openWish() {
+  const w = wishList();
+  $('wishBody').innerHTML =
+    (w.small ? '<div class="small muted">옷을 더 등록할수록 정확해져요</div>' : '') +
+    '<div>' + w.pick.map((r, k) => '<div class="wish"><span class="sw" style="background:' + colorOf(r.c.color)[1] + '"></span><div class="tx"><b>' + esc(nameOf(r.c)) + '</b><span>' + esc(wishReason(r)) + '</span></div><button class="mini-btn" data-k="' + k + '">매칭</button></div>').join('') + '</div>' +
+    (w.acc.length ? '<h3>소품</h3><div>' + w.acc.map(([n, col, why]) => '<div class="wish"><span class="sw" style="background:' + colorOf(col)[1] + '"></span><div class="tx"><b>' + col + ' ' + n + '</b><span>' + esc(why) + '</span></div></div>').join('') + '</div>' : '');
+  $('wishBody').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; $('wishSheet').classList.remove('on'); openMatch(w.pick[+b.dataset.k].c); };
+  $('wishSheet').classList.add('on');
+}
+
 /* ---------- 니트 안 속티 (사용자 기본 습관) ----------
    가장 안쪽 상의가 니트면 맨살에 닿지 않게 티를 받쳐 입음 → 속티 칸(u)을 자동으로 채움
    어떤 티가 나은지:
@@ -2315,7 +2471,7 @@ function openSheet(item) {
   renderSheet();
   $('sheet').classList.add('on');
 }
-function closeSheet() { $('sheet').classList.remove('on'); draft = null; }
+function closeSheet() { $('sheet').classList.remove('on'); draft = null; state.trial = false; $('saveBtn').textContent = '저장'; }
 
 function renderSheet() {
   const saved = state.items.some(i => i.id === draft.id);
@@ -2358,9 +2514,13 @@ function renderSheet() {
 }
 
 async function saveDraft() {
-  if (!draft.photo) { toast('사진을 먼저 넣어 주세요'); return; }
+  if (!draft.photo && !state.trial) { toast('사진을 먼저 넣어 주세요'); return; }
   draft.memo = $('fMemo').value.trim();
   draft.brand = $('fBrand').value.trim().slice(0, 20);
+  if (state.trial) {   // 살까 말까: 저장하지 않고 매칭만
+    if (draft.photo) { if (toneOn(draft) && draft.adjKey !== imgKey(draft)) await refreshAdj(draft).catch(() => {}); await updateReal(draft).catch(() => {}); }
+    const c = { ...draft, trial: true }; closeSheet(); openMatch(c); return;
+  }
   delete draft.review; // 사용자가 확인했으니 '확인 필요' 해제
   if (toneOn(draft) && draft.adjKey !== imgKey(draft)) await refreshAdj(draft).catch(() => {});
   await updateReal(draft).catch(() => {});
@@ -3102,6 +3262,10 @@ $('daySeg').onclick = e => { const b = e.target.closest('button'); if (!b) retur
 $('sitSeg').innerHTML = SITS.map(s => '<button data-s="' + s + '">' + s + '</button>').join('');
 $('sitSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.sit = state.sit === b.dataset.s ? '' : b.dataset.s; $('sitSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.s === state.sit)); recompute(); };
 // 옷장
+$('buyBtn').onclick = () => { openSheet(null); state.trial = true; $('sheetTitle').textContent = '살까 말까 · 사려는 옷'; $('saveBtn').textContent = '매칭해 보기'; $('delBtn').style.display = 'none'; };
+$('wishBtn').onclick = openWish;
+$('matchClose').onclick = () => $('matchSheet').classList.remove('on');
+$('wishClose').onclick = () => $('wishSheet').classList.remove('on');
 $('closetSort').onchange = e => { ls.set('closetSort', e.target.value); renderCloset(); };
 $('anchorBtn').onclick = () => { const id = draft.id; closeSheet(); startAnchor(id); };
 $('catSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.filter = b.dataset.cat; renderCloset(); };
