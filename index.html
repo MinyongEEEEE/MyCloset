@@ -255,6 +255,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 .wish .tx span{font-size:13px;color:var(--sub)}
 .match-top{display:flex;gap:12px;align-items:center}
 .match-top img,.match-top .sw{width:64px;height:64px;border-radius:12px;object-fit:contain;background:#f4f3ef;flex:none}
+#cutRow>*{flex:1 1 auto}
 .toast{position:fixed;left:50%;bottom:calc(150px + var(--bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
@@ -402,7 +403,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.6</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.7</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -411,7 +412,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   <button class="btn dark" id="anchorBtn">오늘은 이걸로 코디하기</button>
   <button class="photo-pick" id="photoPick">사진 찍기 또는 앨범에서 고르기</button>
   <input type="file" id="photoFile" accept="image/*" hidden>
-  <div class="row" id="cutRow"><button class="head-btn" id="segOne">착샷에서 이 옷만</button><button class="head-btn" id="pasteSwap">붙여넣기로 교체</button><button class="head-btn" id="recutBtn">다시 지우기</button><button class="head-btn" id="rawBtn">원본 사진 쓰기</button></div>
+  <div class="row" id="cutRow" style="flex-wrap:wrap"><button class="head-btn" id="rotBtn">돌리기 ↻</button><button class="head-btn" id="segOne">착샷에서 이 옷만</button><button class="head-btn" id="pasteSwap">붙여넣기로 교체</button><button class="head-btn" id="recutBtn">다시 지우기</button><button class="head-btn" id="rawBtn">원본 사진 쓰기</button></div>
   <div class="small muted" id="cutTip"></div>
   <div class="row" style="align-items:center"><div class="ai-status" id="aiStatus" style="flex:2"></div><button class="head-btn" id="aiRedo" style="flex:1">AI로 다시 분석</button></div>
   <div class="field"><span class="lab">종류</span><div class="chips" id="fCat"></div></div>
@@ -760,6 +761,30 @@ function resizeImage(file, max = 900) {
    3) 가장자리를 살짝 부드럽게 하고, 옷이 있는 부분만 잘라냄
    - 지운 결과가 너무 적거나 많으면 실패로 보고 null (원본 사진 사용)
    ========================================================= */
+// 사진 돌리기 (시계 방향 deg). 투명 누끼는 WebP/PNG, 일반 사진은 JPEG
+async function rotateSrc(src, deg) {
+  const q = ((deg % 360) + 360) % 360;
+  if (!src || !q) return src;
+  const img = await loadImg(src), side = q % 180 !== 0;
+  const c = document.createElement('canvas'); c.width = side ? img.height : img.width; c.height = side ? img.width : img.height;
+  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(q * Math.PI / 180); g.drawImage(img, -img.width / 2, -img.height / 2);
+  const alpha = /^data:image\/(png|webp)/.test(src);
+  let u = alpha ? c.toDataURL('image/webp', 0.9) : c.toDataURL('image/jpeg', 0.88);
+  if (alpha && !u.startsWith('data:image/webp')) u = c.toDataURL('image/png');
+  return u;
+}
+async function rotateItem(it, deg) {
+  if (!deg) return;
+  it.photo = await rotateSrc(it.photo, deg);
+  if (it.cut) it.cut = await rotateSrc(it.cut, deg);
+  if (toneOn(it)) await refreshAdj(it).catch(() => {});
+  delete it.real;   // 실제 색은 processPhotos가 다시 읽음
+}
+// AI가 '옆으로 누웠다'고 본 사진만 돌림 (직접 돌린 옷은 건드리지 않음)
+async function applyAIRotate(it) {
+  const d = it.rotate; delete it.rotate;
+  if (d && !it.rotManual) await rotateItem(it, d).catch(() => {});
+}
 function loadImg(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('사진을 읽지 못했어요')); i.src = src; });
 }
@@ -1077,7 +1102,7 @@ async function addSegParts() {
     const def = SUBS[p.cat][0];
     const hint = { hat: '캡모자', scarf: '목도리', glasses: '선글라스', belt: '벨트' }[p.key];
     const item = { id: uid(), photo, cut: p.cut, cat: p.cat, sub: hint || def[0], warmth: def[1], fit: 'regular', color: '블랙', styles: [], memo: '', createdAt: Date.now() + k, lastWorn: null, review: true, fromModel: true };
-    if (aiKey()) { try { Object.assign(item, await classifyPhoto(photo)); item.cut = p.cut; } catch {} }
+    if (aiKey()) { try { Object.assign(item, await classifyPhoto(photo)); item.cut = p.cut; await applyAIRotate(item); } catch {} }
     await dbPut('items', item);
   }
   $('segAdd').disabled = false;
@@ -2561,12 +2586,13 @@ const AI_TOOL = {
       material: { type: 'string', enum: MATERIALS },
       brand: { type: 'string', description: '로고·라벨이 사진에서 분명히 보일 때만 브랜드 이름, 아니면 빈 문자열' },
       name: { type: 'string', description: '한국어로 짧게, 예: 옥스포드 버튼다운 셔츠' },
+      rotate: { type: 'integer', enum: [0, 90, 180, 270], description: '옷이 똑바로(상의는 목, 하의는 허리가 위로) 서 보이려면 사진을 시계 방향으로 몇 도 돌려야 하는지. 옆으로 눕거나 거꾸로 찍힌 게 분명할 때만, 애매하거나 이미 똑바르면 0' },
       moods: { type: 'array', items: { type: 'string', enum: MOODS }, description: '이 아이템의 분위기 1~3개' },
       length: { type: 'string', enum: LENGTHS.map(x => x[0]), description: '상의·아우터 기장: crop=허리선 근처 짧은 기장, regular=보통, long=엉덩이를 덮는 긴 기장. 그 밖은 regular' },
       exposure: { type: 'string', enum: ['ok', 'bright', 'dark'], description: '사진 노출: bright=조명이 세서 하얗게 날아가거나 색이 바램, dark=어둡게 찍힘' },
       cast: { type: 'string', enum: ['ok', 'warm', 'cool'], description: '조명 색: warm=노랗거나 주황빛 조명, cool=푸른빛 조명' }
     },
-    required: ['cat', 'sub', 'warmth', 'color', 'styles', 'fit', 'pattern', 'logo', 'material', 'brand', 'name', 'moods', 'length', 'exposure', 'cast']
+    required: ['cat', 'sub', 'warmth', 'color', 'styles', 'fit', 'pattern', 'logo', 'material', 'brand', 'name', 'moods', 'length', 'exposure', 'cast', 'rotate']
   }
 };
 
@@ -2605,6 +2631,7 @@ function normalizeAI(v) {
     material: MATERIALS.includes(v.material) ? v.material : '',
     brand: String(v.brand || '').trim().slice(0, 20),
     memo: String(v.name || '').slice(0, 40),
+    rotate: [90, 180, 270].includes(+v.rotate) ? +v.rotate : 0,
     moods: Array.isArray(v.moods) ? [...new Set(v.moods.filter(x => MOODS.includes(x)))].slice(0, 3) : [],
     ...(['top', 'outer'].includes(cat) ? { length: LENGTHS.some(x => x[0] === v.length) ? v.length : 'regular' } : {}),
     tone: { e: v.exposure === 'bright' ? -1 : v.exposure === 'dark' ? 1 : 0, w: v.cast === 'warm' ? -1 : v.cast === 'cool' ? 1 : 0 },
@@ -2671,7 +2698,9 @@ async function aiFillDraft() {
     if (draft.toneManual) { delete r.tone; delete r.toneWhy; }
     if (draft.moodManual) delete r.moods;
     if (draft.silManual) delete r.length;
+    if (draft.rotManual) delete r.rotate;
     Object.assign(draft, r);
+    await applyAIRotate(draft);
     await refreshAdj(draft).catch(() => {});
     if (draft !== target) return;
     $('fMemo').value = r.memo;
@@ -2748,7 +2777,7 @@ async function bulkAdd(files) {
         if (!cut) noCut++;
         const item = { id: uid(), photo, cut, cat: 'top', sub: '반팔티', warmth: 1, fit: 'regular', color: '블랙', styles: [], memo: '', createdAt: base + idx, lastWorn: null, review: true };
         if (useAI && !stopAI) {
-          try { Object.assign(item, await classifyPhoto(photo)); }
+          try { Object.assign(item, await classifyPhoto(photo)); await applyAIRotate(item); }
           catch (e) { aiFail++; lastErr = e.message; if (e.fatal) stopAI = true; }
         }
         await dbPut('items', item);
@@ -3348,6 +3377,12 @@ $('fStyle').onclick = e => { const b = e.target.closest('button'); if (!b) retur
 $('fFit').onclick = e => { const b = e.target.closest('button'); if (!b) return; draft.fit = b.dataset.v; draft.fitManual = true; renderSheet(); };
 $('fStored').onclick = () => { draft.stored = !draft.stored; renderSheet(); };
 $('fLayer').onclick = () => { draft.layer = !draft.layer; renderSheet(); };
+$('rotBtn').onclick = async () => {
+  const t = draft; if (!t?.photo) return;
+  $('rotBtn').disabled = true;
+  try { await rotateItem(t, 90); t.rotManual = true; } finally { $('rotBtn').disabled = false; }
+  if (draft === t) renderSheet();
+};
 $('fLength').onclick = e => { const b = e.target.closest('button'); if (!b) return; draft.length = b.dataset.v; draft.silManual = true; renderSheet(); };
 $('fMood').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -3482,6 +3517,7 @@ $('reAll').onclick = async () => {
         if (!it.moodManual) it.moods = r.moods;
         if (['top', 'outer'].includes(it.cat) && !it.silManual && r.length) it.length = r.length;
         if (!it.toneManual) { it.tone = r.tone; it.toneWhy = r.toneWhy; }   // 보정본·실제 색은 processPhotos가 다시 만듦
+        if (r.rotate && !it.rotManual) await rotateItem(it, r.rotate).catch(() => {});
         await dbPut('items', it);
       } catch (e) { fail++; if (e.fatal) { stop = true; toast(e.message); } }
       done++; btn.textContent = '분석 중 ' + done + ' / ' + list.length;
