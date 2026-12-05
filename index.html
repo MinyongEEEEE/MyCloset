@@ -142,6 +142,14 @@ h1,h2,h3{margin:0;line-height:1.2}
 .note p,.cmp p{margin:0}
 .note .tip{margin-top:6px;color:var(--sub);font-size:13px}
 .note-h{display:block;font-size:11px;letter-spacing:.04em;color:var(--sub)}
+/* v2.20 스타일리스트 진단: 1·2·3안 바로 아래, 크게 */
+.snote{border-radius:18px;padding:16px 16px 14px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.snote .sn-h{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.18em;color:var(--sub);font-weight:600}
+.snote .sn-h i{font-style:normal;letter-spacing:.02em;font-weight:500}
+.snote .sn-t{font-size:21px;font-weight:750;line-height:1.3;letter-spacing:-.01em;margin:-2px 0 0}
+.snote .sn-row{display:grid;grid-template-columns:46px 1fr;gap:8px;font-size:14.5px;line-height:1.55}
+.snote .sn-row span{font-size:10px;letter-spacing:.14em;color:var(--sub);padding-top:4px;font-weight:600}
+.snote .sn-why{font-size:13.5px;color:var(--sub);line-height:1.55;margin:0;padding-top:8px;border-top:1px solid var(--line)}
 .cmp{border:1px solid var(--line);font-size:13px}
 .cmp div{margin-top:3px}
 .cmp b{margin-right:4px}
@@ -480,7 +488,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.19</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.21</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2133,6 +2141,39 @@ function stylistBox(c, rn) {
   return '<div class="note"><span class="note-h">스타일리스트 노트' + (c.ai && c.ai.title ? ' · AI' : '') + '</span>' + (n.title ? '<b>' + esc(n.title) + '</b>' : '') +
     '<p>' + esc(n.why) + '</p>' + (n.tip ? '<p class="tip">팁 · ' + esc(n.tip) + '</p>' : '') + '</div>';
 }
+/* v2.20 스타일리스트 진단 (사용자: "1안 2안 3안 바로 아래에 크게 눈에 띄게, 어떻게 입고 어떤 느낌으로 만들어봤어요 이렇게")
+   AI가 고른 날엔 look·feel을 AI가 씀, 아니면(또는 예전 추천) 옷 이름으로 문장을 만듦 (무료) */
+const lookName = i => i.memo && i.memo !== '샘플' && i.memo.length <= 14 ? i.memo : i.color + ' ' + i.sub;
+function lookText(c) {
+  const N = lookName, out = [];
+  if (c.o && c.mid) out.push(josa(N(c.o), '을', '를') + ' 걸치고 안에 ' + josa(N(c.mid), '을', '를') + ' 겹쳐');
+  else if (c.o) out.push(josa(N(c.o), '을', '를') + ' 걸치고');
+  if (c.t && c.in) out.push(LAYER_OPEN.includes(c.t.sub) ? josa(N(c.t), '을', '를') + ' 열어 입어 안에 ' + josa(N(c.in), '이', '가') + ' 보이게 하고' : N(c.t) + ' 안에 ' + josa(N(c.in), '을', '를') + ' 받쳐 입고');
+  else if (c.t) out.push(c.u ? N(c.t) + ' 속에 ' + josa(N(c.u), '을', '를') + ' 받쳐 입고' : josa(N(c.t), '을', '를') + ' 메인으로');
+  if (c.u && c.in) out.push('속에 ' + josa(N(c.u), '을', '를') + ' 챙겨 입고');
+  if (c.tie) out.push(josa(N(c.tie), '은', '는') + ' ' + (c.tieHow === '허리' ? '허리에 묶고' : '어깨에 두르고'));
+  const end = c.s ? N(c.b) + '에 ' + josa(N(c.s), '으로', '로') + ' 마무리했어요' : josa(N(c.b), '으로', '로') + ' 맞췄어요';
+  return (out.length ? out.join(', ') + ', ' : '') + end;
+}
+function feelText(c, n) {
+  if (c.ai?.feel) return c.ai.feel;
+  const S = outfitSet(c); if (S) return '저장해 둔 "' + S.name + '" 색 조합 그대로, ' + (n.title || '정돈된') + ' 느낌으로 만들어봤어요';
+  if (!n.title) return '';
+  const FEEL = { 미니멀: '군더더기 없이 정돈된', 클래식: '단정하고 클래식한', 캐주얼: '힘을 뺀 편안한', 스트릿: '여유 있는 스트릿', 아메카지: '빈티지한 아메카지', 워크웨어: '투박하고 멋스러운', 스포티: '가볍고 활동적인', 댄디: '깔끔한 댄디', 시티보이: '헐렁하고 무심한 시티보이' };
+  const [m, col] = n.title.split(' · '), word = FEEL[m] || (m + ' 무드의');
+  const lead = !col ? '' : col.includes('포인트') ? josa(col, '을', '를') + ' 하나 살리고, ' : col.includes('톤온톤') ? josa(col, '으로', '로') + ' 색을 묶고, ' : col + ' 조합으로, ';
+  return lead + word + ' 느낌으로 만들어봤어요';
+}
+function diagnosisBox(c, rn, k) {
+  const n = c.ai && c.ai.title ? c.ai : rn, look = c.ai?.look || lookText(c), feel = feelText(c, n);
+  return '<div class="snote" id="diag"><div class="sn-h">STYLIST NOTE<i>' + (k + 1) + '안' + (c.ai && c.ai.title ? ' · AI' : '') + '</i></div>' +
+    (n.title ? '<div class="sn-t">' + esc(n.title) + '</div>' : '') +
+    '<div class="sn-row"><span>HOW</span><div>' + esc(look) + '</div></div>' +
+    (feel ? '<div class="sn-row"><span>FEEL</span><div>' + esc(feel) + '</div></div>' : '') +
+    (n.tip ? '<div class="sn-row"><span>TIP</span><div>' + esc(n.tip) + '</div></div>' : '') +
+    (n.why ? '<p class="sn-why">' + esc(n.why) + '</p>' : '') + '</div>';
+}
+/* v2.21: v2.20의 '스타일리스트에게 묻기'(앱 안·Claude·ChatGPT·Apple)는 사용자가 "별로"라서 뺌 */
 function compareBox(combos, labels) {
   if (combos.length < 2) return '';
   const ai = combos.every(x => x.ai && x.ai.title) && planCompare();
@@ -2155,8 +2196,10 @@ const PICK_TOOL = {
         title: { type: 'string', description: '코디 콘셉트 이름, 8~16자 (예: 네이비 톤온톤 클래식, 브라운 레이어드 아메카지)' },
         why: { type: 'string', description: '이 안이 좋은 이유 2문장, 해요체. 색(명도·채도 대비, 톤온톤/톤인톤, 포인트 위치)·실루엣(볼륨·기장 비율)·소재 대비 중 핵심 근거를 실제 옷 이름(색+종류)으로' },
         tip: { type: 'string', description: '입을 때 디테일 팁 1문장 (넣어 입기, 소매 롤업, 단추, 깃 정리, 바짓단, 양말 색 등)' },
+        look: { type: 'string', description: '어떻게 입혔는지 1문장, "…를 걸치고 …안에 …를 받쳐 …로 마무리했어요"처럼 실제 옷 이름으로 (레이어드 순서·입는 법)' },
+        feel: { type: 'string', description: '어떤 느낌·무드로 만들었는지 1문장, "…한 느낌으로 만들어봤어요"로 끝냄' },
         best_for: { type: 'string', description: '다른 두 안보다 이 안이 나은 쪽을 4~6자로 (예: 단정하게, 포인트 있게, 편하게, 가장 따뜻하게)' } },
-        required: ['n', 'title', 'why', 'tip', 'best_for'] } },
+        required: ['n', 'title', 'why', 'tip', 'look', 'feel', 'best_for'] } },
       compare: { type: 'string', description: '세 안을 서로 비교해 각각 어떤 날·이유로 더 나은지 2~3문장, 해요체. "1안은 …라 …에 더 좋고, 2안은 …" 처럼' }
     },
     required: ['picks', 'compare']
@@ -2212,7 +2255,7 @@ async function aiStylist(date, key, anchorId = null) {
     for (const p of v.picks || []) {
       const c = cands[(+p.n || 0) - 1];
       if (!c || out.includes(c) || out.some(o => o.t === c.t)) continue;
-      c.ai = { title: String(p.title || '').slice(0, 24), why: String(p.why || '').slice(0, 220), tip: String(p.tip || '').slice(0, 120), for: String(p.best_for || '').slice(0, 7) }; out.push(c);
+      c.ai = { title: String(p.title || '').slice(0, 24), why: String(p.why || '').slice(0, 220), tip: String(p.tip || '').slice(0, 120), look: String(p.look || '').slice(0, 160), feel: String(p.feel || '').slice(0, 120), for: String(p.best_for || '').slice(0, 7) }; out.push(c);
       if (out.length === 3) break;
     }
     for (const c of state.combos) { if (out.length >= 3) break; if (!out.includes(c) && !out.some(o => o.t === c.t)) out.push(c); }
@@ -2699,7 +2742,8 @@ function dropItem(c, id) {
   const n = { ...c, acc: [...(c.acc || [])] };
   const slot = ['o', 'mid', 'in', 'u', 'tie', 's', 'bag'].find(k => c[k]?.id === id);
   if (slot) n[slot] = null;
-  if (slot === 'o' && n.mid) { n.o = n.mid; n.mid = null; }   // 겉을 빼면 안에 입던 아우터가 겉이 됨 else if (n.acc.some(a => a.id === id)) n.acc = n.acc.filter(a => a.id !== id); else return null;
+  if (slot === 'o' && n.mid) { n.o = n.mid; n.mid = null; }   /* 겉을 빼면 안에 입던 아우터가 겉이 됨 */
+  if (!slot) { if (n.acc.some(a => a.id === id)) n.acc = n.acc.filter(a => a.id !== id); else return null; }
   if (slot === 'u') n.noU = true;
   if (slot === 'in') { n.u = knitTeeOn() && isKnit(n.t) && !n.noU ? pickUnderTee(n, dayWeather()) : null; }
   if (slot === 'tie') n.tieHow = null;
@@ -2756,6 +2800,7 @@ function renderOutfit() {
     ((() => { const m = [worn ? '<button class="mini-btn" id="backWorn">' + dayW + '의 착장</button>' : '', A ? '<button class="mini-btn" id="anchorOff">원래 추천으로</button>' : '', '<button class="mini-btn" id="pickSelf">직접 고르기</button>', planNote()].filter(Boolean);
       return m.length ? '<div class="minirow plan-note">' + m.join('') + '</div>' : ''; })()) +
     '<div class="opt" id="optSeg">' + state.combos.map((x, k) => '<button data-k="' + k + '" class="' + (k === state.pick % state.combos.length ? 'on' : '') + '">' + (k + 1) + '안<small>' + esc((x.ai && x.ai.for) || (labs[k] ? STYLE_FOR[labs[k]][0] : '')) + '</small></button>').join('') + '</div>' +
+    diagnosisBox(c, rns[ck] || {}, ck) +
     boardView(c, true) +
     '<div class="chips" id="itemChips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '">' + (i === c.u ? '속: ' : i === c.mid ? '코트 안: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</button>').join('') + '</div>' +
     (() => { const sel = state.selItem && [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].find(i => i && i.id === state.selItem);
@@ -2764,7 +2809,7 @@ function renderOutfit() {
       return '<div class="itemact" id="itemAct"><div class="ia-name">' + esc(sel.memo && sel.memo !== '샘플' ? sel.memo : sel.color + ' ' + sel.sub) + '</div><div class="ia-btns">' +
         '<button class="btn dark" data-a="swap">이것만 바꾸기</button>' + (core ? '' : '<button class="btn" data-a="drop">이것만 빼기</button>') +
         (sel === c.u || sel === c.tie ? '' : '<button class="btn" data-a="pin">이걸로 3세트</button>') + '<button class="btn" data-a="excl">' + dayW + '은 안 입기</button></div></div>'; })() +
-    stylistBox(c, rns[ck]) + compareBox(state.combos, labs) +
+    compareBox(state.combos, labs) +
     (() => { const rs = reasons(c); return '<details class="small muted"><summary>날씨·색 근거</summary>' + colorBox(c.ce) + '<ul class="why">' + rs.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul></details>'; })() +
     (exclFor(todayStr(state.day)).length ? '<div class="minirow"><button class="mini-btn" id="exclReset">뺀 옷 ' + exclFor(todayStr(state.day)).length + '벌 다시 넣기</button></div>' : '') +
     '<div class="row"><button class="btn" id="saveOb">저장</button><button class="btn" id="otherWore">고쳐 입기</button>' +
@@ -4550,7 +4595,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.19';
+const APP_VER = '2.21';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
