@@ -500,7 +500,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.24</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.25</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -4117,6 +4117,19 @@ async function analyzeInspo() {
   } catch (e) { setInspoStatus(e.message, true); }
   $('inspoRun').disabled = false;
 }
+/* v2.25 피클(사용자가 쓰는 AI 비서 앱, 웹사이트를 직접 돌아다니며 찾아 줌)에 넘길 '비슷한 옷 찾기' 부탁 문장
+   앱끼리 직접 연결할 방법(API·커넥터)은 없어서 공유 시트·복사로 넘김. API 비용 없음. 결제·장바구니는 하지 말라고 적음 */
+function shopAskText(pr) {
+  const bd = bodyInfo(), f = pr.fit || {}, out = ['남성 겨울 옷을 찾아줘. 결제나 장바구니 담기는 하지 말고, 링크와 가격만 정리해서 보내줘.', ''];
+  (pr.missing || []).forEach((m, i) => out.push((i + 1) + '. ' + [m.color, m.sub].filter(Boolean).join(' ') + (m.why ? ' — ' + m.why : '')));
+  out.push('', '조건');
+  if (bd.h || (bd.traits || []).length) out.push('- 체형: ' + [bd.h ? '키 ' + bd.h + 'cm' : '', ...(bd.traits || [])].filter(Boolean).join(', '));
+  const ft = ['outer', 'top', 'bottom'].filter(k => f[k]).map(k => CATS[k] + ' ' + FIT_LABEL[f[k]]).join(', ');
+  if (ft) out.push('- 핏: ' + ft);
+  out.push('- 분위기: ' + pr.name + ((pr.keywords || []).length ? ' (' + pr.keywords.slice(0, 3).join(', ') + ')' : ''));
+  out.push('- 항목마다 무신사·29CM·브랜드 공식몰에서 비슷한 제품 3개씩, 가격 낮은 순서로. 소재·기장·색도 같이 적어줘');
+  return out.join('\n');
+}
 function setInspoStatus(t, err) { const el = $('inspoStatus'); el.textContent = t; el.classList.toggle('err', !!err); }
 
 async function renderInspo() {
@@ -4149,9 +4162,20 @@ async function renderInspo() {
     ((pr.pairs || []).length ? '<div class="sec">색 조합</div><div class="tips">' + pr.pairs.map(x => '<span class="tag">' + esc(x.upper + ' × ' + x.lower) + '</span>').join('') + '</div>' : '') +
     (!pr.layering ? '<div class="small muted" style="margin-top:8px">다시 분석하면 레이어드·포인트 방식까지 읽어요</div>' : '') +
     (pr.tips.length ? '<div class="sec">이 느낌을 내려면</div><ul>' + pr.tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
-    (pr.missing.length ? '<div class="sec">옷장에 있으면 좋은 아이템</div><ul>' + pr.missing.map(m => '<li><b>' + esc(m.color + ' ' + m.sub) + '</b> · ' + esc(m.why) + '</li>').join('') + '</ul>' : '') +
+    (pr.missing.length ? '<div class="sec">옷장에 있으면 좋은 아이템</div><ul>' + pr.missing.map(m => '<li><b>' + esc(m.color + ' ' + m.sub) + '</b> · ' + esc(m.why) + '</li>').join('') + '</ul>' +
+      '<button class="btn" id="shopAsk" style="width:100%;margin-top:6px">피클로 비슷한 옷 찾기</button>' +
+      '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
+      '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
+      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div>' : '') +
     '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>';
   if (pr) {
+    if ($('shopAsk')) {
+      $('shopAsk').onclick = () => { const box = $('shopBox'); box.hidden = !box.hidden; if (!box.hidden) $('shopText').value = shopAskText(pr); };
+      if ($('shopShare')) $('shopShare').onclick = () => navigator.share({ text: $('shopText').value }).catch(() => {});
+      $('shopCopy').onclick = () => { const ta = $('shopText'), v = ta.value;
+        const done = () => toast('복사했어요 — 피클에 붙여 넣어 주세요');
+        (navigator.clipboard?.writeText ? navigator.clipboard.writeText(v) : Promise.reject()).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); done(); } catch { toast('길게 눌러 직접 복사해 주세요'); } }); };
+    }
     $('inspoUse').onclick = () => { state.useInspo = !state.useInspo; ls.set('useInspo', state.useInspo); recompute(); };
     $('inspoClear').onclick = () => { if (!confirm('추구미 분석 결과를 지울까요? (캡처는 남아요)')) return; ls.set('inspo', null); recompute(true); };
   }
@@ -4898,7 +4922,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.24';
+const APP_VER = '2.25';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
