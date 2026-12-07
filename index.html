@@ -507,6 +507,8 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>백업</h3>
     <div class="small muted">데이터는 이 폰에만 있어요 · 가끔 백업해 두세요</div>
     <div class="row"><button class="btn" id="exportBtn">백업 파일 받기</button><button class="btn" id="importBtn">백업 불러오기</button></div>
+    <button class="btn" id="liteBtn">Claude용 가벼운 백업</button>
+    <div class="small muted" id="liteInfo">Claude가 이미 받은 사진은 빼고, 새로 넣거나 바뀐 사진만 담아요. Claude 대화에 올려 주시면 다음 날 코디랑 코멘트 정리를 담은 업데이트 파일을 돌려드려요</div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
     <input type="file" id="updFile" accept="application/json,.json" hidden>
   </div>
@@ -528,7 +530,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.28</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.29</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -4796,6 +4798,35 @@ async function exportData() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/* v2.29 Claude용 가벼운 백업 (사용자: 거의 매일 밤 Claude 대화에 백업을 올림, 80MB는 무거움 → 설정 → 백업에 버튼)
+   비공개 저장소(MyCloset-data)에 이미 있는 사진은 '@img:해시.확장자'로 바꾸고, 새로 넣거나 바뀐 사진만 그대로 담음
+   해시 = 사진 바이트 SHA-1 앞 20자 (저장소 tools/split_backup.py와 같은 이름). 저장소에 있는 사진 목록은 업데이트 파일의 known으로 받아 ls 'claudeKnown'에 쌓음
+   lite: true 파일은 앱에 다시 넣을 수 없음 (사진이 빠져 있어서) */
+async function imgHash(u) {
+  const m = /^data:image\/(\w+);base64,([\s\S]*)$/.exec(u); if (!m || !crypto?.subtle) return null;
+  const bin = atob(m[2]), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-1', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 20);
+  return h + '.' + ({ jpeg: 'jpg' }[m[1]] || m[1]);
+}
+async function exportLite() {
+  const btn = $('liteBtn'); if (btn.disabled) return; btn.disabled = true; btn.textContent = '준비하는 중이에요…';
+  try {
+    const known = new Set(ls.get('claudeKnown', [])), cnt = { keep: 0, skip: 0 };
+    const walk = async o => {
+      if (Array.isArray(o)) { const r = []; for (const v of o) r.push(await walk(v)); return r; }
+      if (o && typeof o === 'object') { const r = {}; for (const [k, v] of Object.entries(o)) r[k] = await walk(v); return r; }
+      if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
+      return o;
+    };
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo() });
+    const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
+    const mb = (blob.size / 1048576).toFixed(1);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+    toast(!known.size ? '처음이라 사진 ' + cnt.keep + '장이 다 들어가서 ' + mb + 'MB예요. 다음부턴 작아져요' : cnt.keep ? '새로 넣거나 바뀐 사진 ' + cnt.keep + '장만 담아서 ' + mb + 'MB예요' : '바뀐 사진이 없어서 ' + mb + 'MB예요');
+  } catch (e) { toast('가벼운 백업을 못 만들었어요. 전체 백업 파일을 올려 주세요'); }
+  btn.disabled = false; btn.textContent = 'Claude용 가벼운 백업';
+}
 /* v2.27 업데이트 파일 (Claude가 백업을 읽고 만들어 줌, kind 'closet-update')
    { v, kind, at, picks: { date, list: [obIds + ai], compare }, notes: { 옷id: { 코멘트id: rx } }, fixes: { 옷id: { 고칠 칸 } }, taste: { text, bullets } } */
 const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer'];
@@ -4812,16 +4843,19 @@ async function importUpdate(d) {
     plans[d.picks.date] = { key, picks: d.picks.list.slice(0, 3).map(r => ({ ...r, ai: r.ai ? { ...r.ai, by: 'claude' } : null })), at: d.at || Date.now(), ver: ALGO_VER, ai: true, claude: true, compare: String(d.picks.compare || '').slice(0, 400) };
     ls.set('plans', plans); n.picks = Math.min(3, d.picks.list.length);
   }
+  let nk = 0;   // v2.29 Claude 저장소에 이미 있는 사진 목록 (가벼운 백업에서 뺄 사진)
+  if (Array.isArray(d.known) && d.known.length) { const k = new Set(ls.get('claudeKnown', [])), b0 = k.size; for (const h of d.known) if (/^[0-9a-f]{20}\.\w+$/.test(h)) k.add(h); nk = k.size - b0; ls.set('claudeKnown', [...k].slice(-6000)); }
   if (d.taste && (d.taste.text || (d.taste.bullets || []).length)) ls.set('claudeTaste', { at: d.at || Date.now(), text: String(d.taste.text || '').slice(0, 400), bullets: (d.taste.bullets || []).map(String).slice(0, 6) });
   state.items = await dbAll('items');
   const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', d.taste ? '취향 메모' : ''].filter(Boolean);
-  toast(parts.length ? parts.join(', ') + ' 반영했어요' : '반영할 내용이 없었어요');
+  toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
 async function importData(file) {
   try {
     const data = JSON.parse(await file.text());
     if (data && data.kind === 'closet-update') { await importUpdate(data); return; }
+    if (data && data.lite) { toast('Claude용 가벼운 백업은 사진이 빠져 있어서 앱에 다시 넣을 수 없어요. 전체 백업 파일을 골라 주세요'); return; }
     if (!Array.isArray(data.items)) throw new Error();
     for (const i of data.items) if (i && i.id && i.photo) await dbPut('items', i);
     for (const l of data.logs || []) if (l && l.date && Array.isArray(l.ids)) await dbPut('logs', l);
@@ -5170,6 +5204,7 @@ $('citySel').innerHTML = CITIES.map(c => '<option' + (c[0] === ls.get('city', '�
 $('citySel').onchange = e => { ls.set('city', e.target.value); toast(e.target.value + ' 기준으로 바꿨어요'); refresh(true); };
 $('gpsBtn').onclick = () => { toast('위치를 다시 찾는 중…'); refresh(true); };
 $('exportBtn').onclick = exportData;
+$('liteBtn').onclick = exportLite;
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importData(f); };
 $('sampleAdd').onclick = addSamples;
@@ -5327,7 +5362,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.28';
+const APP_VER = '2.29';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
