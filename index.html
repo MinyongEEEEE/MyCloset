@@ -143,11 +143,23 @@ h1,h2,h3{margin:0;line-height:1.2}
 .note .tip{margin-top:6px;color:var(--sub);font-size:13px}
 .note-h{display:block;font-size:11px;letter-spacing:.04em;color:var(--sub)}
 /* v2.20 스타일리스트 진단: 1·2·3안 바로 아래, 크게 */
+.bsock{position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.bsock svg{height:100%;max-width:100%;filter:drop-shadow(0 4px 6px rgba(0,0,0,.12))}
+.sockdot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.2);vertical-align:-1px;margin-right:5px}
+.socks{display:flex;flex-wrap:wrap;gap:6px}
+.socks button{display:flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12.5px;color:var(--ink)}
+.socks button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.socks button i{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+.obeval .snote{background:var(--card)}
+.ax{font-size:11.5px;font-weight:650;padding:1px 7px;border-radius:999px;margin-right:2px;white-space:nowrap}
+.ax3{background:#e6f4ea;color:#1e6b34}.ax2{background:var(--soft);color:var(--sub)}.ax1{background:#fdecea;color:#a23a2a}
+@media (prefers-color-scheme: dark){.ax3{background:#1d3a26;color:#9fd8ae}.ax1{background:#3d2220;color:#f1a79c}}
+.sn-verdict{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);margin-bottom:-2px;align-self:flex-start}
 .snote{border-radius:18px;padding:16px 16px 14px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
 .snote .sn-h{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.18em;color:var(--sub);font-weight:600}
 .snote .sn-h i{font-style:normal;letter-spacing:.02em;font-weight:500}
 .snote .sn-t{font-size:21px;font-weight:750;line-height:1.3;letter-spacing:-.01em;margin:-2px 0 0}
-.snote .sn-row{display:grid;grid-template-columns:46px 1fr;gap:8px;font-size:14.5px;line-height:1.55}
+.snote .sn-row{display:grid;grid-template-columns:54px 1fr;gap:8px;font-size:14.5px;line-height:1.55}
 .snote .sn-row span{font-size:10px;letter-spacing:.14em;color:var(--sub);padding-top:4px;font-weight:600}
 .snote .sn-why{font-size:13.5px;color:var(--sub);line-height:1.55;margin:0;padding-top:8px;border-top:1px solid var(--line)}
 .cmp{border:1px solid var(--line);font-size:13px}
@@ -411,7 +423,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   </div>
   <div class="card stack">
     <h3>추구미 보드</h3>
-    <div class="small muted">마음에 드는 코디 캡처 3~10장</div>
+    <div class="small muted">마음에 드는 코디 캡처 — AI로 다시 분석할 땐 그중 16장을 골고루 봐요</div>
     <div class="ins-grid" id="inspoGrid"></div>
     <input type="file" id="inspoFile" accept="image/*" multiple hidden>
     <div class="row"><button class="btn" id="inspoAdd">캡처 추가</button><button class="btn pri" id="inspoRun">AI로 분석하기</button></div>
@@ -488,7 +500,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.21</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.24</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -524,6 +536,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 <div class="sheet" id="obSheet"><div class="panel stack">
   <div class="head" style="margin:0"><h2 id="obTitle">코디 만들기</h2><button class="btn" id="obClose" style="min-height:40px">닫기</button></div>
   <div id="obPreview"></div>
+  <div class="obeval" id="obEval"></div>
   <div class="obwarn" id="obWarn"></div>
   <div class="row" id="obTools"><button class="btn" id="obFill">빈 칸 채우기</button><button class="btn" id="obAsk">스타일리스트 한마디</button></div>
   <div id="obAi"></div>
@@ -681,14 +694,25 @@ const COLLARED = ['셔츠', '린넨셔츠', '폴로셔츠'];
    - 열어 입는 셔츠 안에 티 (기존)
    니트 속티(흰·회색)는 레이어드가 아니라 '속' 칸에서 따로 */
 const KNIT_TOPS = ['얇은 니트', '두꺼운 니트'];
+/* v2.22 반팔 셔츠 (사용자: "반팔셔츠를 니트 안에 입는데 셔츠를 어케 보여주라는거야, 나는 반팔셔츠 위에는 니트 안 입어")
+   반팔 셔츠·폴로는 다른 상의 안에 넣지 않음 (소매·커프스가 안 보여서 겹쳐 입는 의미가 없음), 허리에 묶지도 않음
+   반팔 여부: 이름에 반팔·숏슬리브, 또는 셔츠·폴로인데 두께 1이고 이름에 긴팔이 없을 때 */
+const SHORT_RE = /반팔|숏\s?슬리브|short\s?sleeve/i, LONG_RE = /긴팔|롱\s?슬리브|long\s?sleeve/i;
+const SHIRT_SUBS = ['셔츠', '린넨셔츠', '폴로셔츠'];
+const isShortShirt = i => !!i && i.cat === 'top' && SHIRT_SUBS.includes(i.sub) && !LONG_RE.test(i.memo || '') && (SHORT_RE.test(i.memo || '') || i.warmth <= 1);
+/* v2.24 터틀넥 받쳐 입기: 크루넥·브이넥 니트 안에 얇은 터틀넥(목만 올라오게). 터틀넥·하이넥·집업·카라 니트 안에는 X */
+const HIGH_NECK = /터틀|하이넥|모크넥|스탠드|집업|카라|칼라|폴로|헨리/;
+const isTurtle = i => !!i && i.cat === 'top' && (i.sub === '터틀넥' || (['얇은 니트', '긴팔티'].includes(i.sub) && /터틀|모크넥|하이넥/.test(i.memo || '')));
 function layerAllowed(t, inn) {
   if (!inn) return true;
   if (!t || t === inn) return false;
   if (badLayer(t, inn)) return false;                      // 카라 위 카라 X (카라 니트 안 셔츠 등)
+  if (isShortShirt(inn)) return false;                     // v2.22 반팔 셔츠는 어떤 상의 안에도 X
   if (KNIT_TOPS.includes(t.sub) && LAYER_OPEN.includes(inn.sub)) return true;
   if (t.sub === '맨투맨' && LAYER_OPEN.includes(inn.sub)) return true;
   if (KNIT_TOPS.includes(t.sub) && inn.sub === '반팔티' && !colorOf(inn.color)[2]) return true;
-  if (t.sub === '얇은 니트' && inn.sub === '얇은 니트' && inn.color !== t.color) return true;
+  if (t.sub === '얇은 니트' && inn.sub === '얇은 니트' && inn.color !== t.color && !isTurtle(inn)) return true;
+  if (KNIT_TOPS.includes(t.sub) && !isTurtle(t) && !HIGH_NECK.test(t.memo || '') && isTurtle(inn) && inn.color !== t.color) return true;   // v2.24 크루·브이넥 니트 안에 얇은 터틀넥 (영상 3:01 플럼 니트 + 그레이 터틀넥)
   if (LAYER_OPEN.includes(t.sub) && LAYER_TEE.includes(inn.sub)) return true;
   if (t.sub === '긴팔티' && inn.sub === '반팔티' && inn.color !== t.color && !busy(t) && !busy(inn)) return true;   // 긴팔티 밑단·소매로 반팔티 색 (v2.5) — v2.12: 그래픽·로고 티는 제외 (사용자: 별로)
   return false;
@@ -699,7 +723,10 @@ function layerAllowed(t, inn) {
 const COLLAR_DEFAULT = ['셔츠', '린넨셔츠', '폴로셔츠', '셔츠자켓', '데님자켓'];
 // v2.14: 기본값 보정 — 셔츠자켓·데님자켓으로 분류됐어도 니트·후드·하이넥·스탠드넥 집업이면 카라 없음으로 봄 (AI 값이 없을 때만)
 const NO_COLLAR_HINT = /후드|하이넥|스탠드|터틀|크루넥|니트|스웻/;
-const isCollared = it => !!it && ['top', 'outer'].includes(it.cat) && (typeof it.collar === 'boolean' ? it.collar : COLLAR_DEFAULT.includes(it.sub) && !(it.cat === 'outer' && (['니트', '울'].includes(it.material) || NO_COLLAR_HINT.test(it.memo || ''))));
+/* v2.23 (사용자 사진: 베이지 하이넥 풀집업 니트 + 네이비 니트 + 화이트 셔츠에 "카라가 겹쳐요") AI가 하이넥 집업 니트를 카라로 읽어 둔 게 원인
+   → 이름에 하이넥·스탠드·터틀·크루넥·라운드·브이넥·헨리·후드·모크넥이 있고 '카라'가 없으면, 직접 고친 값이 아닌 한 카라 없음 */
+const HARD_NO_COLLAR = /하이넥|스탠드|터틀|크루넥|라운드|브이넥|v넥|헨리|후드|모크넥|퍼널|집업 니트|풀집업/i;
+const isCollared = it => !!it && ['top', 'outer'].includes(it.cat) && (it.collarManual && typeof it.collar === 'boolean' ? it.collar : HARD_NO_COLLAR.test(it.memo || '') && !/카라|칼라|폴로|셔츠/.test(it.memo || '') ? false : typeof it.collar === 'boolean' ? it.collar : COLLAR_DEFAULT.includes(it.sub) && !(it.cat === 'outer' && (['니트', '울'].includes(it.material) || NO_COLLAR_HINT.test(it.memo || ''))));
 const COLLAR_FREE_OUTER = ['울코트', '트렌치코트', '블레이저', '숏패딩', '롱패딩', '패딩조끼'];
 const collarClash = (o, t, inn) => !!o && isCollared(o) && !COLLAR_FREE_OUTER.includes(o.sub) && (isCollared(t) || isCollared(inn));
 /* v2.11 겹쳐 입는 아우터 (사용자: "온도가 엄청 낮은데 니트 가디건 하나만", "겨울 아우터 + 레이어드해서 입을 수 있는 아우터를 고려 안 함")
@@ -739,7 +766,7 @@ const DEFAULT_MOODS = {
   '청바지': ['캐주얼', '아메카지', '스트릿', '미니멀'], '코듀로이': ['아메카지', '캐주얼'], '기모바지': ['캐주얼'],
   '셔츠자켓': ['아메카지', '워크웨어', '캐주얼'], '바람막이': ['스포티', '스트릿'], '가디건': ['미니멀', '클래식', '캐주얼'], '블루종': ['캐주얼', '스트릿', '미니멀'],
   '데님자켓': ['아메카지', '캐주얼', '워크웨어'], '블레이저': ['클래식', '미니멀'], '트렌치코트': ['클래식', '미니멀'], '레더자켓': ['스트릿', '캐주얼'],
-  '플리스': ['아메카지', '스포티', '캐주얼'], '패딩조끼': ['아메카지', '캐주얼'], '울코트': ['클래식', '미니멀'], '숏패딩': ['캐주얼', '스트릿', '스포티'], '롱패딩': ['캐주얼', '스포티'],
+  '플리스': ['아메카지', '캐주얼'], '패딩조끼': ['아메카지', '캐주얼'], '울코트': ['클래식', '미니멀'], '숏패딩': ['캐주얼', '스트릿', '스포티'], '롱패딩': ['캐주얼', '스포티'],
   '스니커즈': ['캐주얼', '미니멀', '스트릿'], '러닝화': ['스포티', '스트릿'], '로퍼': ['클래식', '미니멀'], '구두': ['클래식'], '샌들': ['캐주얼'], '부츠': ['워크웨어', '아메카지', '클래식'],
   '백팩': ['캐주얼', '스트릿', '스포티'], '크로스백': ['캐주얼', '스트릿'], '토트백': ['미니멀', '캐주얼'], '숄더백': ['미니멀'], '서류가방': ['클래식'], '클러치': ['클래식', '미니멀'],
   '캡모자': ['스트릿', '캐주얼', '스포티'], '비니': ['캐주얼', '스트릿', '아메카지']
@@ -772,7 +799,7 @@ function tastePenalty(c) {
     if (mm === '미니멀·클래식') p += [c.t, c.in].filter(i => i && (i.pattern === '그래픽' || i.logo === 'big')).length * 1.5;
   }
   // 단정한 옷과 그래픽 상의가 같이 있으면 무드가 섞여 보임
-  if (its.some(i => DRESSY.includes(i.sub)) && [c.t, c.in].some(i => i && (i.pattern === '그래픽' || i.logo === 'big'))) p += 2;
+  if (its.some(i => DRESSY.includes(i.sub)) && [c.t, c.in].some(i => i && (i.pattern === '그래픽' || i.logo === 'big'))) p += 3.5;   // v2.23: 니트 소재 가산점이 생겨서 2 → 3.5 (무드 섞임은 계속 피하게)
   // 질감: 니트 아우터 겉 + 얇은 면 티가 그대로 보임
   const knitOut = isKnitOuter(c.mid) || (!c.mid && isKnitOuter(c.o));
   if (knitOut && ['긴팔티', '반팔티'].includes(c.t.sub) && !['니트', '울'].includes(c.t.material)) p += 3.5;
@@ -1541,7 +1568,12 @@ function colorEval(list) {
   }
   if (cs.length >= 2 && cs.every(c => MONO.includes(c)) && !classic) label = '모노톤';
   const dark = its.map(realHSL).filter(Boolean);
-  if (dark.length >= 3 && dark.every(x => x.l < 28)) { score -= 3; notes.push('전체가 어두워요. 이너나 신발을 밝게 하면 가벼워 보여요'); }
+  if (dark.length >= 3 && dark.every(x => x.l < 28)) {
+    // v2.24 영상 속 올블랙·차콜 코디는 니트·울·가죽처럼 결이 다른 소재로 살림 → 결 차이가 있으면 감점하지 않음
+    const tx = new Set(its.filter(i => i.cat !== 'acc' && i.cat !== 'bag').map(i => fabricOf(i)?.tex));
+    if (tx.size >= 2) notes.push('전체가 어두운 톤이지만 소재 결 차이로 밋밋하지 않아요');
+    else { score -= 3; notes.push('전체가 어두워요. 이너나 신발을 밝게 하면 가벼워 보여요'); }
+  }
   // 사진에서 읽은 실제 색으로: 미묘하게 다른 같은 색(예: 톤이 다른 네이비 위아래) / 위아래 밝기 대비
   const T = its.find(i => i.cat === 'top'), B = its.find(i => i.cat === 'bottom'), O = its.find(i => i.cat === 'outer');
   for (const [a, b] of [[T, B], [O, B], [O, T]]) {
@@ -1667,12 +1699,142 @@ const prefFit = () => ls.get('prefFit', {});
 const effFit = cat => prefFit()[cat] || (state.useInspo && inspoProfile()?.fit?.[cat]) || '';
 
 // 핏 점수: 실루엣 밸런스 + 내가 좋아하는 핏
+/* ---------- v2.23 원단감 (사용자: "핏 / 색조합 / 원단감 — 상의 재질, 하의 재질이 어울리는지") ----------
+   옷마다 소재·종류·이름으로 원단 성격을 매김
+   - 결(tex): 0 매끈(울 슬랙스·포플린 셔츠·나일론·가죽) / 1 보통(면 저지·데님·얇은 니트) / 2 결 있음(두꺼운 니트·코듀로이·스웨이드·플리스·린넨·트위드)
+   - 무게(wt): 1 가벼움(린넨·면 티·나일론 셔츠) / 2 보통 / 3 묵직(울·두꺼운 니트·데님·코듀로이·가죽·플리스)
+   - 격식(dr): 1 스포티(트랙·조거·플리스·러닝화) / 2 캐주얼(데님·티·맨투맨·카고) / 3 단정(셔츠·니트·면바지·스웨이드) / 4 포멀(울 코트·슬랙스·블레이저·구두)
+   - 광택(shine): 나일론·가죽·유광
+   판단(보이는 옷 기준): 겉옷·하의·신발 격식 차이, 위아래 무게 차이(계절감), 결 대비, 광택 겹침, 같은 톤 청청, 니트 아우터 겉 면 티(취향) */
+function fabricOf(it) {
+  if (!it) return null;
+  const m = it.material || '', sub = it.sub || '', t = sub + ' ' + (it.memo || '');
+  let f = { tex: 1, wt: 2, dr: 2, shine: false, name: m && m !== '기타' ? m : sub };
+  const set = o => Object.assign(f, o);
+  if (it.cat === 'shoes') {
+    if (/로퍼|구두|더비|옥스퍼드|몽크/.test(t)) set({ tex: m === '스웨이드' ? 2 : 0, wt: 2, dr: m === '스웨이드' ? 3 : 4, shine: m === '가죽' && !/스웨이드/.test(t), name: (m === '스웨이드' ? '스웨이드 ' : '가죽 ') + sub });
+    else if (/부츠|첼시|워커/.test(t)) set({ tex: m === '스웨이드' ? 2 : 0, wt: 3, dr: 3, name: sub });
+    else if (/러닝|트레일|운동화/.test(t)) set({ tex: 1, wt: 2, dr: 1, name: sub });
+    else if (/샌들|슬리퍼/.test(t)) set({ tex: 1, wt: 1, dr: 1, name: sub });
+    else set({ tex: m === '스웨이드' ? 2 : 1, wt: 2, dr: m === '스웨이드' || m === '가죽' ? 3 : 2, name: (m && m !== '기타' && m !== '면' ? m + ' ' : '') + sub });
+    return f;
+  }
+  if (/나일론|트랙|바람막이|윈드|아노락/.test(t) || m === '나일론') set({ tex: 0, wt: 1, dr: /셔츠/.test(t) ? 2 : 1, shine: true, name: '나일론' });
+  else if (m === '가죽' || /레더|가죽/.test(t)) set({ tex: 0, wt: 3, dr: 3, shine: true, name: '가죽' });
+  else if (m === '스웨이드' || /스웨이드/.test(t)) set({ tex: 2, wt: 2, dr: 3, name: '스웨이드' });
+  else if (m === '플리스' || /플리스|후리스|보아|뽀글/.test(t)) set({ tex: 2, wt: 3, dr: 2, name: '플리스' });   // v2.24: 영상 속 플리스는 셔츠·치노·더비와 같이 입는 캐주얼 (스포티 1 → 캐주얼 2)
+  else if (m === '코듀로이' || /코듀로이|골덴/.test(t) || sub === '코듀로이') set({ tex: 2, wt: 3, dr: 2, name: '코듀로이' });
+  else if (m === '린넨' || /린넨|리넨/.test(t)) set({ tex: 2, wt: 1, dr: 2, name: '린넨' });
+  else if (m === '니트' || KNIT_TOPS.includes(sub) || sub === '터틀넥' || sub === '가디건' || /니트|가디건|스웨터/.test(t)) set({ tex: sub === '두꺼운 니트' || /케이블|꽈배기|램스|모헤어|알파카|하이넥 풀집업|러프/.test(t) ? 2 : 1, wt: sub === '얇은 니트' ? 2 : 3, dr: 3, name: '니트' });
+  else if (m === '울' || /울|캐시미어|트위드|헤링본|멜톤/.test(t)) set({ tex: /트위드|헤링본/.test(t) ? 2 : 0, wt: 3, dr: sub === '슬랙스' || ['울코트', '블레이저', '트렌치코트'].includes(sub) ? 4 : 3, name: '울' });
+  else if (m === '데님' || /데님|청바지|진$/.test(t) || sub === '청바지') set({ tex: 1, wt: 3, dr: 2, name: '데님' });
+  else if (['반팔티', '긴팔티', '민소매'].includes(sub)) set({ tex: 1, wt: 1, dr: 2, name: '면 저지' });
+  else if (['맨투맨', '후드티'].includes(sub)) set({ tex: 1, wt: 2, dr: sub === '후드티' ? 1.5 : 2, name: '스웨트' });
+  else if (/셔츠/.test(sub) && it.cat === 'top') set({ tex: /옥스포드|옥스퍼드|샴브레이|워싱/.test(t) ? 1 : 0, wt: 1, dr: 3, name: '면 셔츠' });
+  else if (sub === '슬랙스') set({ tex: 0, wt: 2, dr: 4, name: '슬랙스' });
+  else if (sub === '면바지') set({ tex: 0, wt: 2, dr: /카고|워크|페인터/.test(t) ? 2 : 3, name: /카고/.test(t) ? '카고 면바지' : '면바지' });
+  else if (sub === '조거팬츠') set(/와이드|벨트|이지|턱|슬랙/.test(t) ? { tex: 1, wt: 2, dr: 2, name: '이지 팬츠' } : { tex: 1, wt: 2, dr: 1, name: '조거' });
+  else if (['숏패딩', '롱패딩', '패딩조끼'].includes(sub)) set({ tex: 0, wt: 3, dr: 2, shine: /유광|광택/.test(t), name: '패딩' });
+  else if (sub === '울코트' || sub === '블레이저' || sub === '트렌치코트') set({ tex: 0, wt: sub === '울코트' ? 3 : 2, dr: 4, name: sub });
+  return f;
+}
+const DR_WORD = ['', '스포티', '캐주얼', '단정', '포멀'];
+// 원단 판단: 감점(p)과 좋은 점·아쉬운 점 글
+function fabricCheck(c) {
+  const U = c.o || c.t, b = c.b; if (!U || !b) return { p: 0, good: [], bad: [] };
+  const vis = [c.o, c.mid, c.t, c.in, b].filter(Boolean), F = new Map(vis.concat(c.s ? [c.s] : []).map(i => [i, fabricOf(i)]));
+  const fU = F.get(U), fT = F.get(c.t), fB = F.get(b), fS = c.s ? F.get(c.s) : null, N = i => lookName(i);
+  let p = 0; const good = [], bad = [];
+  const gap = Math.abs(fU.dr - fB.dr);
+  if (gap >= 2.5) { p += 4; bad.push(N(U) + '(' + DR_WORD[Math.round(fU.dr)] + ')와 ' + N(b) + '(' + DR_WORD[Math.round(fB.dr)] + ')는 격식 차이가 커서 따로 놀아요'); }
+  if (fS && Math.abs(fS.dr - fB.dr) >= 3) { p += 2; bad.push(N(c.s) + '와 ' + N(b) + '는 격식이 너무 달라요'); }
+  // 계절 소재 충돌: 여름 소재(린넨·반바지·민소매)와 겨울 소재(울·코듀로이·두꺼운 니트·플리스·패딩)가 같이 보이거나, 쌀쌀한 날 여름 소재
+  const SUMMER = i => F.get(i).name === '린넨' || ['반바지', '민소매', '린넨셔츠', '린넨팬츠'].includes(i.sub), WINTER = i => ['울', '코듀로이', '플리스', '패딩', '울코트'].includes(F.get(i).name) || ['두꺼운 니트', '기모바지', '터틀넥'].includes(i.sub);
+  const sm = vis.find(SUMMER), wn = vis.find(WINTER), wd = dayWeather();
+  if (sm && wn) { p += 3; bad.push(N(sm) + '는 여름 소재라 ' + josa(N(wn), '과', '와') + ' 계절감이 갈려요'); }
+  else if (sm && wd && wd.feel <= 12) { p += 2; bad.push('체감 ' + wd.feel + '℃에 ' + N(sm) + '는 여름 소재라 계절에 안 맞아요'); }
+  if (vis.filter(i => F.get(i).shine).length >= 2) { p += 2; bad.push('광택 있는 소재(' + vis.filter(i => F.get(i).shine).map(i => F.get(i).name).join('·') + ')가 겹쳐요'); }
+  const den = vis.filter(i => F.get(i).name === '데님' && i !== b);
+  if (fB.name === '데님' && den.length) {
+    const lb = realHSL(b)?.l ?? 40, lt = realHSL(den[0])?.l ?? 40;
+    if (Math.abs(lb - lt) < 15) { p += 3; bad.push('청청인데 워싱 톤이 비슷해서 한 덩어리로 보여요'); } else good.push('청청이지만 워싱 톤 차이가 있어 위아래가 나뉘어요');
+  }
+  if (knitOuter(c.o) && ['긴팔티', '반팔티'].includes(c.t?.sub) && !['니트', '울'].includes(c.t.material)) bad.push('니트 아우터 겉으로 면 티 질감이 그대로 보여요');
+  // v2.23 사용자 답: 좋아하는 소재 조합 = 니트 × 데님, 니트 × 울 슬랙스, 니트 × 코듀로이 (셔츠 × 슬랙스는 안 고름)
+  const knitVis = [c.o, c.mid, c.t].filter(Boolean).find(i => F.get(i).name === '니트');
+  const likeB = knitVis && (fB.name === '데님' ? '데님' : fB.name === '코듀로이' ? '코듀로이' : b.sub === '슬랙스' ? '슬랙스' : '');
+  if (likeB) { p -= 2; good.push('좋아하는 니트 × ' + likeB + ' 조합이에요 — ' + { 데님: '부드러운 결과 단단한 데님이 대비돼요', 코듀로이: '결 있는 소재끼리 포근한 겨울 느낌이에요', 슬랙스: '니트의 결과 매끈한 슬랙스가 단정하게 대비돼요' }[likeB]); }
+  const texTop = [c.o, c.t].filter(Boolean).some(i => F.get(i).tex === 2), texBot = fB.tex === 2;
+  const nTex = vis.filter(i => F.get(i).tex === 2).length + (fS && fS.tex === 2 ? 1 : 0);
+  if (texTop !== texBot && (texTop ? fB.tex === 0 || fB.name === '데님' : [c.o, c.t].filter(Boolean).some(i => F.get(i).tex <= 1))) {
+    p -= 1; const a = texTop ? [c.o, c.t].filter(Boolean).find(i => F.get(i).tex === 2) : b, z = texTop ? b : U;
+    good.push(F.get(a).name + '의 결과 ' + F.get(z).name + '의 ' + (F.get(z).tex === 0 ? '매끈함' : '단단함') + '이 대비돼서 심심하지 않아요');
+  } else if (nTex >= 4 && !likeB) { p += 1; bad.push('결 있는 소재(' + [...new Set(vis.concat(c.s ? [c.s] : []).filter(i => F.get(i).tex === 2).map(i => F.get(i).name))].join('·') + ')가 많아 무거워 보일 수 있어요'); }
+  else if (vis.every(i => F.get(i).tex === 0)) good.push('매끈한 소재끼리라 정돈돼 보여요');
+  if (!bad.length && gap <= 1 && !good.length) good.push(josa(F.get(U).name, '과', '와') + ' ' + fB.name + '의 격식이 비슷해 자연스러워요');
+  return { p, good, bad };
+}
+/* ---------- v2.24 스타일 공식 (사용자 추구미 영상 103컷 분석 — 겨울 클래식 레이어드)
+   영상 속 코디의 공통 문법을 핏·색·원단 축으로 나눠 점수와 설명에 반영
+   R1 명도 샌드위치: 어두운 겉옷 + 어두운 하의, 그 사이(코트 안)만 한 톤 밝게(차이 12~55) 또는 가라앉은 포인트색 → -1.5
+   R2 추운 날 위아래 다 밝음 → +1 / (R1이 아니면) 위 어둡게·아래 밝게·신발 어둡게 → -0.5
+   R3 캐주얼 상의(플리스·맨투맨·티·블루종…)나 데님에 어두운 가죽 구두·로퍼·부츠 (미니멀·클래식일 때) → -0.8
+   R4 엉덩이를 덮는 길이 아우터 + 넉넉한 일자 바지 → -0.6
+   R5 포인트는 가라앉은 색(버건디·브라운·다크그린…) 하나를 안쪽에 → -0.5 / 겨울 큰 면적(아우터·하의)에 쨍한 색 → +0.6
+   R6 울코트·트렌치·블레이저 안 후드 → +1.2 (영상에선 후드를 패딩·보아·플리스 안에만)
+   R7 추운 날 겨울 소재(울·니트·코듀로이·플리스) 두 가지 이상 → -0.4
+   합계는 -3.5 ~ +2.5 (기온·색 조합보다 작게) */
+const EARTH = ['브라운', '카키', '테라코타', '버건디', '그린', '딥블루'];
+const VIVID = ['레드', '옐로', '오렌지', '핑크', '라이트그린', '스카이블루'];
+const lumOf = it => (it && realHSL(it)?.l) ?? 50;   // 패턴 색은 밝기를 못 읽으므로 중간값
+const isAccent = it => !!it && it.color !== '패턴' && !isPatterned(it) && !busy(it) && (!colorOf(it.color)[2] || EARTH.includes(it.color));
+const CASUAL_SUBS = ['플리스', '맨투맨', '후드티', '긴팔티', '반팔티', '블루종', '숏패딩', '데님자켓', '셔츠자켓', '바람막이'];
+function lookRules(c) {
+  const ax = () => ({ good: [], bad: [], p: 0 });
+  const r = { p: 0, fit: ax(), color: ax(), fabric: ax() };
+  const O = c.o, M = c.mid, T = c.t, B = c.b, S = c.s; if (!T || !B) return r;
+  const wd = dayWeather(), feel = wd ? wd.feel : 10, N = i => lookName(i);
+  const add = (k, kind, v, txt) => { r.p += v; r[k].p += v; r[k][kind].push(txt); };
+  const dark = i => lumOf(i) <= 35, light = i => lumOf(i) >= 68;
+  let sandwich = false;
+  if (O && dark(O) && dark(B)) {   // R1
+    const inner = M || T, d = lumOf(inner) - Math.max(lumOf(O), lumOf(B));
+    if (isAccent(inner) && inner.color !== O.color && inner.color !== B.color) { sandwich = true; add('color', 'good', -1.5, N(O) + '·바지는 어둡게 두고 안쪽 ' + N(inner) + '로만 색을 줬어요 — 앞을 열면 보이는 포인트예요'); }
+    else if (d >= 12 && d <= 55) { sandwich = true; add('color', 'good', -1.5, N(O) + '·바지는 어둡게, 안쪽 ' + N(inner) + '만 한 톤 밝게 — 겨울 레이어드의 기본 명도 구조예요'); }
+    else if (d > 55) { sandwich = true; add('color', 'good', -.6, '어두운 ' + N(O) + ' 안 ' + N(inner) + '는 대비가 센 편이에요. 그레이·차콜이면 더 차분해요'); }
+  }
+  const U = O || T;   // R2
+  if (feel <= 10 && light(U) && light(B)) add('color', 'bad', 1, '추운 날 위아래가 다 밝으면 가벼워 보여요 — 겉옷이나 바지 하나는 어둡게 잡아 주세요');
+  else if (!sandwich && dark(U) && light(B) && S && dark(S)) add('color', 'good', -.5, '위는 어둡게, 바지는 밝게, 신발은 다시 어둡게 — 위아래가 또렷하게 나뉘어요');
+  const vis = [O, M, T, c.in, B].filter(Boolean);   // R5
+  const big = [O, B].find(i => i && VIVID.includes(i.color));
+  if (feel <= 12 && big) add('color', 'bad', .6, N(big) + '는 겨울 큰 면적엔 쨍한 편이에요 — 포인트는 버건디·다크그린처럼 가라앉은 색이 차분해요');
+  else if (!sandwich) {
+    const acc = [...new Set(vis.filter(i => !colorOf(i.color)[2] && i.color !== '패턴' && !isPatterned(i)).map(i => layerKey(i.color)))];
+    const h = acc.length === 1 && vis.find(i => layerKey(i.color) === acc[0]);
+    if (h && EARTH.includes(h.color) && lumOf(h) <= 58 && h !== O && h !== B) add('color', 'good', -.5, '포인트 색은 가라앉은 ' + h.color + ' 하나를 안쪽에만 — 차분하게 눈에 걸려요');
+  }
+  const classic = mainMood() === '미니멀·클래식' || (state.useInspo && (inspoProfile()?.moods || []).includes('클래식'));   // R3
+  const sm = S ? S.sub + ' ' + (S.memo || '') : '';
+  const leather = S && (['로퍼', '구두', '부츠'].includes(S.sub) || /더비|로퍼|옥스퍼드|부츠/.test(sm)) && !/스니커|러닝|운동화/.test(sm) && lumOf(S) <= 40;
+  const casual = [O, M, T].find(i => i && CASUAL_SUBS.includes(i.sub)) || (isDenim(B) ? B : null);
+  const hood = [T, c.in].find(i => i && i.sub === '후드티'), hoodCoat = hood && O && ['울코트', '트렌치코트', '블레이저'].includes(O.sub);
+  if (classic && feel <= 15 && leather && casual && !hoodCoat) add('fabric', 'good', -.8, '캐주얼한 ' + N(casual) + '에 ' + josa(N(S), '으로', '로') + ' 발끝을 정돈 — 힘을 뺀 클래식이에요');
+  if (O && fitN(B) >= 4 && lenOf(O) === 'regular' && O.warmth >= 3 && !knitOuter(O)) add('fit', 'good', -.6, '엉덩이를 덮는 ' + N(O) + ' + 넉넉한 일자 바지 — 겨울 아우터의 기본 비율이에요');   // R4
+  if (hoodCoat) add('fabric', 'bad', 1.2, N(O) + ' 안 후드는 격식 차이가 커요 — 후드는 패딩·플리스 안에 받치는 게 자연스러워요');   // R6
+  if (feel <= 10) {   // R7
+    const W = [...new Set(vis.map(i => fabricOf(i).name).filter(n => ['울', '니트', '코듀로이', '플리스', '울코트'].includes(n)).map(n => n === '울코트' ? '울' : n))];
+    if (W.length >= 2) add('fabric', 'good', -.4, W.join('·') + '처럼 겨울 소재가 겹쳐 계절감이 또렷해요');
+  }
+  r.p = Math.max(-3.5, Math.min(2.5, r.p));
+  return r;
+}
 function fitPenalty(t, b, o) {
   let p = 0;
   const ft = fitN(t), fb = fitN(b);
   if (o && fitN(o) < ft) p += 3;                         // 아우터가 안에 입은 상의보다 작으면 겹쳐 입기 불편
   if (ft <= 2 && fb <= 2) p += ft === 1 && fb === 1 ? 2.5 : 1.5; // 위아래 다 붙으면 답답해 보임
-  if (ft === 4 && fb === 4) p += 1;                      // 위아래 다 오버면 부해 보일 수 있음 (선호하면 아래에서 상쇄)
+  if (ft === 4 && fb === 4) p -= 0.6;                    // v2.23 사용자 답: "다 넉넉한 거 좋아함" → 감점 대신 살짝 가산
   for (const [it, cat] of [[t, 'top'], [b, 'bottom'], [o, 'outer']]) {
     const want = effFit(cat);
     if (it && want) p += Math.abs(fitN(it) - FIT_N[want]) * 1.2;
@@ -1832,7 +1994,9 @@ function detailReason(c, wd) {
 // 어울림은 점수로 판단 — 안에 입는 옷이 더 두껍거나 크면 감점, 같은 색이면 레이어드가 안 보여서 감점
 function innerOptions(t, tops, wd) {
   if (wd.feel > 22) return [null];                               // 더운 날은 레이어드 안 함
-  const pool = tops.filter(i => i !== t && layerAllowed(t, i)).map(i => [i, layerScore(t, i) + itemPenalty(i, [1, 5]) + Math.random()])
+  // v2.22 (사용자: "이너가 반팔로 고정? 긴팔 티셔츠나 셔츠를 입을 수도 있잖아") 체감 8℃ 이하면 니트 안 보이는 이너도 반팔티보다 긴팔 셔츠 쪽
+  const coldIn = i => wd.feel <= 8 && KNIT_TOPS.includes(t.sub) && i.sub === '반팔티' ? 1 : 0;
+  const pool = tops.filter(i => i !== t && layerAllowed(t, i)).map(i => [i, layerScore(t, i) + itemPenalty(i, [1, 5]) + coldIn(i) + Math.random()])
     .sort((a, b) => a[1] - b[1]).slice(0, 5).map(x => x[0]);
   return [null, ...pool];
 }
@@ -1840,7 +2004,7 @@ function layerScore(t, inn) {
   if (!inn) return 0;
   let p = 0.8 - (ls.get('likeLayer', false) ? 1.6 : 0) - (inn.layer ? 0.4 : 0);
   const gap = fitN(inn) - fitN(t);                                // 안의 옷이 더 크면 어색
-  if (gap === 1) p += 0.5; else if (gap >= 2) p += 2;
+  if (gap === 1) p += LAYER_OPEN.includes(t.sub) ? 0.5 : 2; else if (gap >= 2) p += 2;   // v2.24: 니트 안 더 큰 니트·티는 밑단이 삐져나옴 (평가 카드의 핏 '아쉬워요'와 맞춤)
   if (inn.warmth > t.warmth) p += 1 + (inn.warmth - t.warmth) * 0.5; // 두꺼운 걸 안에 입으면 부해 보임
   if (inn.color === t.color) p += inn.sub === t.sub ? 2.5 : 0.6;   // 같은 색이면 겹친 게 안 보임 (같은 옷 두 벌이면 크게)
   if (layerGood(t, inn)) return p - 2;                              // 정리해 둔 레이어드 색이면 우선
@@ -1859,6 +2023,7 @@ function layerReason(c) {
   if (['셔츠', '린넨셔츠'].includes(c.in.sub)) return c.t.sub + ' 안에 셔츠를 입어 깃과 밑단이 보이는 레이어드예요';
   if (c.in.sub === '반팔티' && c.t.sub === '긴팔티') return c.t.color + ' 긴팔티 밑단·소매로 ' + c.in.color + ' 반팔티가 보이게 겹쳤어요';
   if (c.in.sub === '반팔티' && KNIT_TOPS.includes(c.t.sub)) return c.t.sub + ' 안에 ' + c.in.color + ' 반팔티를 받쳐 목·밑단으로 포인트를 줬어요';
+  if (isTurtle(c.in)) return c.t.color + ' ' + c.t.sub + ' 안에 ' + c.in.color + ' 터틀넥을 받쳐 목만 한 겹 올라오게 했어요';
   if (c.in.sub === '얇은 니트' && c.t.sub === '얇은 니트') return c.in.color + '·' + c.t.color + ' 얇은 니트를 겹쳐 색을 이어 줬어요';
   return c.in.sub + ' 위에 ' + josa(c.t.sub, '을', '를') + ' 겹쳐 입어 목·밑단으로 레이어드가 보여요';
 }
@@ -1898,6 +2063,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (collarClash(o, t, inn)) return null;                                // 카라 있는 셔츠자켓·데님자켓을 카라 상의 위에 X
   if (mid && (!midOk(mid, o) || collarClash(mid, t, inn))) return null;    // 안 아우터도 같은 규칙
   if (t.sub === '후드티' && (knitOuter(mid) || knitOuter(o))) return null;   // 니트+후드 금지(사용자)는 니트 가디건·집업 아래 후드도 마찬가지
+  if (isShortShirt(t) && (knitOuter(mid) || knitOuter(o))) return null;      // v2.24 사용자: "반팔셔츠 위에는 니트 안 입어" → 니트 가디건·집업도 마찬가지
   let score = itemPenalty({ ...t, warmth: layeredWarmth(t, inn) }, band.top, 1) + itemPenalty(b, band.bottom, 1);
   if (inn) score += itemPenalty(inn, [1, 5]) + layerScore(t, inn);
   if (L.badPairs.has(t.id + '|' + b.id)) score += 5;
@@ -1927,6 +2093,8 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   score += moodPenalty([o, mid, t, inn, b, s]) + silPenalty(t, inn, b, o);
   if (moodTheme([o, mid, t, inn, b, s])) score -= 1;       // 무드가 하나로 묶이면 가산
   if (outfitSet({ o, mid, t, in: inn, b })) score -= 4;   // v2.19 저장한 여러 색 세트를 전부 맞춤
+  score += fabricCheck({ o, mid, t, in: inn, b, s }).p;   // v2.23 원단감
+  score += lookRules({ o, mid, t, in: inn, b, s }).p;     // v2.24 추구미 영상에서 뽑은 스타일 공식
   const wb = x.week?.[b.id] || 0, wt = x.week?.[t.id] || 0;
   if (wb >= 2) score += 1 * (wb - 1);                    // 이번 주에 벌써 두 번 넘게 입은 하의
   if (wt >= 2) score += 1;
@@ -2170,8 +2338,14 @@ function diagnosisBox(c, rn, k) {
     (n.title ? '<div class="sn-t">' + esc(n.title) + '</div>' : '') +
     '<div class="sn-row"><span>HOW</span><div>' + esc(look) + '</div></div>' +
     (feel ? '<div class="sn-row"><span>FEEL</span><div>' + esc(feel) + '</div></div>' : '') +
-    (n.tip ? '<div class="sn-row"><span>TIP</span><div>' + esc(n.tip) + '</div></div>' : '') +
+    (n.tip ? '<div class="sn-row"><span>TIP</span><div>' + esc(n.tip) + '</div></div>' : '') + axesRows(c) + sockRow(c) +
     (n.why ? '<p class="sn-why">' + esc(n.why) + '</p>' : '') + '</div>';
+}
+function sockRow(c) {
+  const sk = sockOf(c); if (!sk) return '';
+  const dot = col => '<i class="sockdot" style="background:' + sockHex(col) + '"></i>';
+  return '<div class="sn-row"><span>SOCKS</span><div>' + dot(sk.color) + esc(sk.color) + ' 양말 · ' + esc(sk.why) +
+    (sk.alt ? '<br><span class="small muted">' + dot(sk.alt.color) + '포인트로 ' + esc(sk.alt.color) + ' 양말도 좋아요</span>' : '') + '</div></div>';
 }
 /* v2.21: v2.20의 '스타일리스트에게 묻기'(앱 안·Claude·ChatGPT·Apple)는 사용자가 "별로"라서 뺌 */
 function compareBox(combos, labels) {
@@ -2457,7 +2631,7 @@ function teeScore(tee, base, c, wd) {
     }
     if (tee.logo === 'big' || tee.pattern === '그래픽') p += 1;   // 목선으로 프린트가 보일 수 있음
   } else why.push('터틀넥이라 티는 가려져요');
-  if (wd && wd.feel <= 5 && tee.sub === '긴팔티') { p -= 0.6; why.push('한겨울이라 긴팔티로 보온을 더했어요'); }
+  if (wd && wd.feel <= 10 && tee.sub === '긴팔티') { p -= wd.feel <= 5 ? 1.6 : 1; why.push(wd.feel <= 5 ? '한겨울이라 긴팔티로 보온을 더했어요' : '쌀쌀해서 속에 긴팔티를 받쳤어요'); }   // v2.22 긴팔 속티 더 자주
   if (daysSince(tee.lastWorn) <= 1) p += 0.8;
   return { p: p + Math.random() * 0.3, why };
 }
@@ -2480,7 +2654,7 @@ function pickUnderTee(c, wd, exceptId) {
    - 셔츠 → 허리에 묶기 (깃 있는 상의 위엔 X) / 얇은 니트·가디건 → 어깨에 두르기 (아우터 없으면 니트 위엔 X) */
 const tieOn = () => ls.get('tieOn', true);
 const TIE_TOP = ['셔츠', '린넨셔츠', '얇은 니트'];
-const canTie = it => !!it && ((it.cat === 'top' && TIE_TOP.includes(it.sub)) || (it.cat === 'outer' && it.sub === '가디건'));
+const canTie = it => !!it && !isShortShirt(it) && ((it.cat === 'top' && TIE_TOP.includes(it.sub)) || (it.cat === 'outer' && it.sub === '가디건'));
 const TIE_UNDER = ['반팔티', '민소매', '긴팔티', '폴로셔츠'];
 const TIE_OUTER = ['울코트', '트렌치코트', '블레이저', '가디건', '셔츠자켓', '데님자켓', '레더자켓', '블루종'];   // 두르기와 같이 입을 수 있는 아우터   // 셔츠는 이런 상의 위에만 (허리에 묶기)
 const tieHowFor = (it, t) => COLLARED.includes(it.sub) ? '허리' : '어깨';
@@ -2610,6 +2784,7 @@ function reasons(c) {
   if (L.bias) out.push('지난 피드백(' + (L.bias > 0 ? '더웠어요' : '추웠어요') + ')을 반영해 ' + Math.abs(L.bias) + '℃ ' + (L.bias > 0 ? '덜 따뜻하게' : '더 따뜻하게') + ' 골랐어요');
   if (L.goodPairs.has(c.t.id + '|' + c.b.id)) out.push('전에 좋았다고 한 상하의 조합이에요');
   const tr = tasteReason(c); if (tr) out.push(tr);
+  const lr = lookRules(c), lg = [...lr.color.good, ...lr.fit.good, ...lr.fabric.good][0]; if (lg) out.push(lg);
   if (c.mid) out.push(wd.feel + '℃라 ' + c.o.sub + ' 안에 ' + josa(c.mid.sub, '을', '를') + ' 겹쳐 입어 보온을 올렸어요 (실내에선 겉만 벗으면 돼요)');
   else if (c.o) out.push(wd.gap >= 10 ? '일교차가 ' + wd.gap + '℃라 ' + josa(c.o.sub, '을', '를') + ' 챙겼어요' : josa(c.o.sub, '으로', '로') + ' 체온을 맞췄어요');
   const recent = [c.t, c.b, c.o].filter(Boolean).filter(i => daysSince(i.lastWorn) <= 2);
@@ -2713,6 +2888,44 @@ function boardCells(c) {
   });
   return out;
 }
+/* v2.23 양말 색 (사용자: "양말색 고르기도 해주고, 양말색도 추가해주고")
+   - 구두·로퍼: 짙은 슬랙스·면바지면 바지 색(다리가 이어져 길어 보임), 데님·밝은 바지면 미니멀·클래식은 신발 색, 캐주얼은 흰 양말
+   - 부츠: 바지나 부츠 색 / 스니커즈: 밝은 신발이면 흰 양말, 어두우면 신발 색 / 샌들·슬리퍼는 없음
+   - 상의에 포인트 색이 하나 있으면 그 색을 '포인트 양말'로 하나 더 제안
+   - 추천은 자동, 직접 고르기·코디 만들기에선 양말 색을 고를 수 있음(c.sock) */
+const SOCK_COLORS = ['화이트', '아이보리', '그레이', '차콜', '블랙', '네이비', '베이지', '브라운', '버건디', '카키'];
+const SOCK_FROM_BOTTOM = { 블랙: '블랙', 차콜: '차콜', 네이비: '네이비', 그레이: '그레이', 브라운: '브라운', 베이지: '베이지', 크림: '아이보리', 아이보리: '아이보리', 화이트: '화이트', 카키: '카키', 버건디: '버건디' };
+function sockFor(c) {
+  const s = c.s, b = c.b; if (!s || !b) return null;
+  const sm = s.sub + ' ' + (s.memo || '');
+  if (/샌들|슬리퍼|쪼리|뮬|조리/.test(sm)) return null;
+  const dress = /로퍼|더비|구두|옥스퍼드|몽크|레이스업|드레스/.test(sm) && !/스니커|운동화/.test(sm), boots = /부츠|첼시|워커/.test(sm);
+  const denim = /청바지|데님|진/.test(b.sub + ' ' + (b.memo || '')) || ['연청', '중청', '진청'].includes(b.color);
+  const shoeSock = SOCK_FROM_BOTTOM[s.color] || (['화이트', '아이보리', '크림'].includes(s.color) ? '화이트' : '블랙');
+  const classic = /미니멀|클래식|댄디/.test(mainMood());
+  let r;
+  if (dress || boots) {
+    if (!denim && SOCK_FROM_BOTTOM[b.color] && !['화이트', '아이보리', '베이지'].includes(b.color)) r = { color: SOCK_FROM_BOTTOM[b.color], why: '바지 색과 이어서 다리가 길어 보여요' };
+    else if (classic || boots) r = { color: shoeSock, why: (boots ? '부츠' : s.sub) + ' 색과 맞춰 발끝을 정리했어요' };
+    else r = { color: '화이트', why: s.sub + '에 흰 양말로 힘을 뺐어요' };
+  } else {
+    const light = ['화이트', '아이보리', '크림', '베이지', '그레이'].includes(s.color);
+    r = light ? { color: '화이트', why: '밝은 신발엔 흰 양말이 제일 깔끔해요' } : { color: shoeSock, why: '신발 색과 맞춰 발목이 끊기지 않게 했어요' };
+  }
+  const pt = [c.in, c.t, c.u, c.mid, c.o].find(i => i && !colorOf(i.color)[2] && i.color !== '패턴' && !isPatterned(i));
+  if (pt && pt.color !== r.color) r.alt = { color: pt.color, why: pt.color + ' ' + pt.sub + ' 색을 발목에서 한 번 더 받아 포인트를 이어요' };
+  // v2.24 영상 속 겨울 양말: 포인트 색이 없는 어두운 코디 + 구두·부츠면 두꺼운 버건디·브라운 울 양말로 발목에 포인트 하나
+  const wd = dayWeather();
+  if (!r.alt && !pt && (dress || boots) && wd && wd.feel <= 6) {
+    const warm = [c.o, c.t, b].some(i => i && ['베이지', '브라운', '카키', '크림', '아이보리'].includes(i.color));
+    const ac = warm ? '브라운' : '버건디';
+    if (ac !== r.color) r.alt = { color: ac, why: '두꺼운 ' + ac + ' 울 양말로 발목에 포인트 하나 — 어두운 겨울 코디에 온기가 돌아요' };
+  }
+  return r;
+}
+const sockOf = c => c.sock ? { color: c.sock, why: '직접 고른 양말', mine: true } : sockFor(c);
+const sockHex = name => colorOf(name)[1];
+const sockSvg = (hex, cls = '') => '<svg class="sock ' + cls + '" viewBox="0 0 40 60" aria-hidden="true"><path d="M11 3h17v30c0 2 1 3.5 3 4.5l5 2.5c4.5 2.3 4 10-1.2 11.6L20 56c-7 2-13-2.5-12-9.5L11 36z" fill="' + hex + '" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/><path d="M11 9h17" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/></svg>';
 const SLOT_TAG = { o: 'OUTER', mid: 'LAYER', t: 'TOP', in: 'INNER', u: 'UNDER', tie: 'TIE', b: 'BOTTOM', s: 'SHOES', bag: 'BAG', acc: 'ACC' };
 function boardView(c, main = false) {
   const bg = boardBg(c), dark = lum(bg) < .45;
@@ -2724,7 +2937,12 @@ function boardView(c, main = false) {
     const lab = tag ? '<span class="btag' + (dark ? ' dk' : '') + '" style="left:' + x + '%;top:' + y + '%">' + (slot === 'tie' ? (c.tieHow === '허리' ? 'WAIST' : 'SHOULDER') : SLOT_TAG[slot]) + '</span>' : '';
     return lab + '<img data-id="' + esc(it.id) + '" class="' + (isCut(it) ? '' : 'raw') + (state.selItem === it.id ? ' sel' : '') + '" alt="' + esc(it.color + ' ' + it.sub) + '" src="' + pic(it) + '" style="' + st + '">';
   };
-  return '<div class="board' + (dark ? ' dark' : '') + (main && state.selItem ? ' has-sel' : '') + '"' + (main ? ' id="outBoard"' : '') + ' style="background:' + bg + '">' + cells.map(img).join('') + '</div>';
+  // v2.23 양말: 신발 칸 오른쪽 1/4에 그림으로
+  const sk = sockOf(c), sc = cells.find(x => x.slot === 's');
+  let sockHtml = '';
+  if (sk && sc) { const sw = sc.w * 0.26; sc.w -= sw; const top = tag ? sc.y + 4.2 : sc.y, hh = (tag ? sc.h - 4.2 : sc.h);
+    sockHtml = '<div class="bsock" style="left:' + (sc.x + sc.w) + '%;top:' + (top + hh * 0.15) + '%;width:' + sw + '%;height:' + (hh * 0.7) + '%" title="' + esc(sk.color) + ' 양말">' + sockSvg(sockHex(sk.color)) + '</div>'; }
+  return '<div class="board' + (dark ? ' dark' : '') + (main && state.selItem ? ' has-sel' : '') + '"' + (main ? ' id="outBoard"' : '') + ' style="background:' + bg + '">' + cells.map(img).join('') + sockHtml + '</div>';
 }
 // 누끼 없는 사진의 배경색 (가장자리 평균, 고르게 한 색이면 rawBgOk)
 async function edgeColor(src) {
@@ -2883,7 +3101,8 @@ function renderWorn(lg) {
   box.innerHTML =
     '<h2 class="ttl">' + dayW + '의 착장</h2>' +
     boardView(c, true) +
-    '<div class="chips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<span class="chip-static">' + (i === c.mid ? '코트 안: ' : '') + (i === c.u ? '속: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</span>').join('') + '</div>' +
+    '<div class="chips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<span class="chip-static">' + (i === c.mid ? '코트 안: ' : '') + (i === c.u ? '속: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</span>').join('') +
+      ((sk => sk ? '<span class="chip-static"><i class="sockdot" style="background:' + sockHex(sk.color) + '"></i>' + esc(sk.color) + ' 양말</span>' : '')(sockOf(c))) + '</div>' +
     colorBox(c.ce) +
     (why.length ? '<ul class="why">' + why.slice(0, 3).map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' : '') +
     '<div class="row"><button class="btn" id="wornEdit">고쳐 입기</button><button class="btn" id="showAlt">다른 코디</button></div>';
@@ -2895,10 +3114,10 @@ function renderWorn(lg) {
    [7-1] 코디북: 저장한 코디 + 직접 만들기
    - 코디는 옷 id만 저장 (사진은 옷장에 있는 걸 그대로 씀)
    ========================================================= */
-const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id) });
+const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null });
 function obCombo(r) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
-  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean) };
+  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null };
 }
 // 저장한 코디가 오늘(선택한 날) 기온에 맞는지
 function fitsToday(c) {
@@ -2953,32 +3172,105 @@ function openBuilder(rec, actual = false) {
   $('obSheet').classList.add('on');
   $('obSheet').querySelector('.panel').scrollTop = 0;
 }
+/* v2.23 (사용자: "직접 고르기 할 때는 옷 종류별로 상의만 쪼개줘 니트/셔츠 등등") */
+const TOP_GROUPS = [['니트', i => KNIT_TOPS.includes(i.sub)], ['셔츠', i => /셔츠/.test(i.sub)], ['티셔츠', i => ['반팔티', '긴팔티', '민소매'].includes(i.sub)], ['맨투맨·후드', i => ['맨투맨', '후드티'].includes(i.sub)]];
 function drawObRows() {
   $('obRows').innerHTML = OB_SLOTS.map(([k, cat, label]) => {
     const items = state.items.filter(i => i.cat === cat);
     if (!items.length) return '';
+    if (k === 'tops') {
+      const sel = [ob.t, ob.in, ob.u], empty = !sel.some(Boolean), btn = i => '<button data-id="' + esc(i.id) + '" class="' + (sel.includes(i.id) ? 'on' : '') + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>';
+      const groups = TOP_GROUPS.map(([g, f]) => [g, items.filter(f)]), rest = items.filter(i => !TOP_GROUPS.some(([, f]) => f(i)));
+      if (rest.length) groups.push(['기타', rest]);
+      return '<div class="field"><span class="lab">' + label + '</span></div>' + groups.filter(([, l]) => l.length).map(([g, l], j) =>
+        '<div class="field"><span class="lab small">' + g + ' ' + l.length + '</span><div class="pick" data-slot="tops">' + (j === 0 ? '<button class="none' + (empty ? ' on' : '') + '" data-id="">없음</button>' : '') + l.map(btn).join('') + '</div></div>').join('');
+    }
+    if (k === 's') return obRowHtml(k, items, label) + '<div class="field"><span class="lab">양말 색</span><div class="socks" id="obSock">' +
+      '<button data-v="" class="' + (!ob.sock ? 'on' : '') + '">자동</button>' + SOCK_COLORS.map(col => '<button data-v="' + col + '" class="' + (ob.sock === col ? 'on' : '') + '"><i style="background:' + sockHex(col) + '"></i>' + col + '</button>').join('') + '</div></div>';
+    return obRowHtml(k, items, label);
+  }).join('');
+}
+function obRowHtml(k, items, label) {
+  {
     const multi = { outers: [ob.o, ob.mid], tops: [ob.t, ob.in, ob.u] }[k];
     const sel = id => k === 'acc' ? ob.acc.includes(id) : multi ? multi.includes(id) : ob[k] === id;
     const empty = multi ? !multi.some(Boolean) : !ob[k];
     return '<div class="field"><span class="lab">' + label + '</span><div class="pick" data-slot="' + k + '">' +
       (k === 'acc' ? '' : '<button class="none' + (empty ? ' on' : '') + '" data-id="">없음</button>') +
       items.map(i => '<button data-id="' + esc(i.id) + '" class="' + (sel(i.id) ? 'on' : '') + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>').join('') + '</div></div>';
-  }).join('');
+  }
 }
 function drawObColor() {
   const c = obCombo(ob), n = [c.o, c.t, c.b, c.s].filter(Boolean).length;
   $('obColor').innerHTML = n >= 2 ? colorBox(ceOf(c)) : '';
   const w = obWarnings(c);
   $('obWarn').innerHTML = w.map(x => '<div>' + esc(x) + '</div>').join('');
+  $('obEval').innerHTML = obEvalHtml(c, w);
+}
+/* v2.23 직접 고른 코디 평가 (사용자: "내가 직접 고른 옷도 평가할 수 있게") — 추천과 같은 스타일리스트 노트, 무료, 고를 때마다 바뀜
+   한 줄 평가: 규칙 알림이 있으면 '여기만 다시 보면 좋아요', 색 평가가 높으면 '잘 어울려요', 낮으면 '색이 조금 많아요', 나머지 '무난해요' (점수는 안 보임) */
+/* v2.23 세 갈래 평가: 핏 · 색 · 원단 (각각 좋아요 / 무난해요 / 아쉬워요 + 이유 한 줄) */
+function fitCheck(c) {
+  const U = c.o || c.t, fu = fitN(U), fb = fitN(c.b), bd = bodyInfo(), h = +bd.h || 0, thin = (bd.traits || []).includes('마른 편');
+  const good = [], bad = [];
+  if (c.o && fitN(c.o) < fitN(c.t)) bad.push(lookName(c.o) + '가 안에 입은 ' + lookName(c.t) + '보다 작아요');
+  if (c.in && fitN(c.in) - fitN(c.t) >= (LAYER_OPEN.includes(c.t.sub) ? 2 : 1)) bad.push('안에 입은 ' + lookName(c.in) + '가 겉 상의보다 커서 밑단이 삐져나와요');
+  if (c.mid && fitN(c.mid) > fitN(c.o)) bad.push('안 아우터가 겉 아우터보다 커요');
+  if (fu <= 2 && fb <= 2) bad.push('위아래가 다 붙어서 답답해 보여요');
+  else if (fu === 4 && fb === 4) {
+    if (c.o && (SHORT_OUTER.includes(c.o.sub) || c.o.length === 'crop')) good.push('짧은 ' + c.o.sub + ' + 넉넉한 하의라 허리선이 올라가 비율이 좋아요');
+    else if (c.o && LONG_OUTER.includes(c.o.sub) && h >= 178) good.push('키가 커서 긴 ' + c.o.sub + '에 넉넉한 하의도 잘 받아요');
+    else good.push('위아래 다 넉넉한 릴랙스 실루엣 — 좋아하는 핏이에요');   // v2.23 사용자 답: 다 넉넉한 거 좋아함
+  } else if (fu === 4) good.push('위는 넉넉하고 아래는 정돈된 Y라인이에요');
+  else if (fb === 4) good.push('위는 정돈되고 아래가 넓은 A라인이라 다리가 길어 보여요');
+  else good.push('위아래 핏이 고른 I라인이라 깔끔해요');
+  return { good, bad };
+}
+function evalAxes(c) {
+  const ce = c.ce || ceOf(c), fc = fabricCheck(c), ft = fitCheck(c), lr = lookRules(c);
+  const g = (bad, good) => bad.length ? 1 : good ? 3 : 2;
+  // v2.24 스타일 공식(lookRules)도 축별로 합침
+  let cg = ce.score >= 82 ? 3 : ce.score < 66 ? 1 : 2;
+  if (lr.color.bad.length && cg === 3) cg = 2;
+  if (lr.color.good.length && lr.color.p <= -1 && cg === 2 && ce.score >= 72) cg = 3;
+  const ceTxt = (ce.label ? ce.label + (ce.notes[0] ? ' — ' : '') : '') + (ce.notes[0] || '');
+  const fBad = fc.bad.concat(lr.fabric.bad), fGood = fc.good.concat(lr.fabric.good);
+  return {
+    fit: { g: ft.bad.length ? 1 : lr.fit.good.length || /비율이 좋아요|잘 받아요|Y라인|A라인|좋아하는 핏/.test(ft.good[0] || '') ? 3 : 2, why: ft.bad[0] || lr.fit.good[0] || ft.good[0] || '' },
+    color: { g: cg, why: (cg === 1 ? '' : lr.color.bad[0]) || (cg === 3 && lr.color.good[0]) || ceTxt },
+    fabric: { g: g(fBad, fGood.length && fc.p + lr.fabric.p < 0), why: fBad[0] || fGood[0] || '' }   // 핏·색·원단 비중은 같게 (사용자 답: 셋 다 비슷하게)
+  };
+}
+const AX_WORD = ['', '아쉬워요', '무난해요', '좋아요'];
+function axesRows(c) {
+  const a = evalAxes(c);
+  return [['FIT', '핏', a.fit], ['COLOR', '색', a.color], ['FABRIC', '원단', a.fabric]].map(([k, ko, x]) =>
+    '<div class="sn-row"><span>' + k + '</span><div><b class="ax ax' + x.g + '">' + ko + ' ' + AX_WORD[x.g] + '</b> ' + esc(x.why) + '</div></div>').join('');
+}
+function obEvalHtml(c, w) {
+  if (!c.t || !c.b) return '';
+  c.ce = ceOf(c);
+  let n = {}; try { n = ruleNote(c, styleLabels([c])[0]) || {}; } catch {}
+  const ax = evalAxes(c), low = [['핏', ax.fit], ['색', ax.color], ['원단', ax.fabric]].filter(([, x]) => x.g === 1).map(([k]) => k);
+  const verdict = w.length ? '규칙에 걸리는 곳이 있어요' : low.length ? low.join('·') + '만 다시 보면 좋아요' : [ax.fit, ax.color, ax.fabric].filter(x => x.g === 3).length >= 2 ? '잘 어울려요' : '무난해요';
+  return '<div class="snote"><div class="sn-h">STYLIST NOTE<i>내가 고른 코디</i></div><span class="sn-verdict">' + verdict + '</span>' +
+    (n.title ? '<div class="sn-t">' + esc(n.title) + '</div>' : '') +
+    '<div class="sn-row"><span>HOW</span><div>' + esc(lookText(c)) + '</div></div>' +
+    ((t => t ? '<div class="sn-row"><span>FEEL</span><div>' + esc(t) + '</div></div>' : '')(feelText(c, n))) + axesRows(c) + sockRow(c) +
+    (n.why ? '<p class="sn-why">' + esc(n.why.replace(/\s*세 안 중[^.]*\.?/g, '').trim()) + '</p>' : '') + '</div>';
 }
 /* v2.19 직접 고르기 도우미 (사용자 선택: 규칙 알림 · 빈 칸 채우기 · 스타일리스트 한마디)
    규칙 알림: 막지는 않고 한 줄로만 */
 function obWarnings(c) {
   const w = [], { o, mid, t, b } = c, inn = c.in;
   const g = i => i && (i.pattern === '그래픽' || i.logo === 'big');
-  if (t && ((isCollared(t) && isCollared(inn)) || collarClash(o, t, inn) || (mid && collarClash(mid, t, inn)))) w.push('카라 있는 옷 위에 카라 있는 옷이 겹쳐요');
+  if (t) {
+    const nm = i => lookName(i), cl = [o, mid, t, inn].filter(i => i && isCollared(i) && !(i.cat === 'outer' && COLLAR_FREE_OUTER.includes(i.sub)));
+    if (cl.length >= 2) w.push(josa(nm(cl[0]), '과', '와') + ' ' + nm(cl[1]) + ' 둘 다 카라가 있어서 겹쳐요');
+  }
   if (t && ((t.sub === '후드티' && (knitOuter(o) || knitOuter(mid))) || (inn && ((inn.sub === '후드티' && isKnit(t)) || (t.sub === '후드티' && isKnit(inn)))))) w.push('니트와 후드는 같이 안 입기로 했어요');
   else if (t && inn && !layerAllowed(t, inn)) w.push(t.sub + ' 안에 ' + inn.sub + '는 정해 둔 레이어드 방식이 아니에요');
+  if (t && isShortShirt(t) && (knitOuter(o) || knitOuter(mid))) w.push('반팔 셔츠 위엔 니트를 안 입기로 했어요');
   if (t && inn && LAYER_TEE.includes(t.sub) && LAYER_TEE.includes(inn.sub) && (g(t) || g(inn))) w.push('그래픽·큰 로고 티를 다른 티와 겹치는 건 별로라고 했어요');
   const KN = ['얇은 니트', '두꺼운 니트', '터틀넥', '셔츠', '슬랙스', '울코트', '트렌치코트', '블레이저', '로퍼', '가디건'];
   if ([o, mid, t, inn, b, c.s].some(i => i && KN.includes(i.sub)) && (g(t) || g(inn))) w.push('단정한 옷과 그래픽 티가 섞여 무드가 갈려요');
@@ -3779,6 +4071,9 @@ async function analyzeInspo() {
   const imgs = await dbAll('inspo');
   if (imgs.length < 1) { setInspoStatus('캡처를 먼저 넣어 주세요', true); return; }
   if (!aiKey()) { setInspoStatus('설정 탭에서 API 키를 먼저 넣어 주세요', true); return; }
+  // v2.24: 앞 10장만 → 전체에서 고르게 최대 16장 (캡처가 100장 넘게 쌓여도 골고루 보게)
+  const K = Math.min(16, imgs.length), pick = Array.from({ length: K }, (_, i) => imgs[Math.floor(i * imgs.length / K)]);
+  if (!confirm('캡처 ' + imgs.length + '장 중 ' + K + '장을 골고루 골라 AI가 다시 분석해요. 1번에 100원 안팎이 들고, 지금 추구미 정리는 새 결과로 바뀌어요. 할까요?')) return;
   const closet = [...new Set(state.items.map(i => CATS[i.cat] + ': ' + i.color + ' ' + i.sub + (FIT_CATS.includes(i.cat) ? ' (' + FIT_LABEL[i.fit || 'regular'] + ')' : '')))].slice(0, 120);
   const system = [
     '너는 남성 스타일리스트다. 사용자가 좋아하는 코디 이미지들의 공통점을 찾아 record_style로 기록한다.',
@@ -3791,11 +4086,11 @@ async function analyzeInspo() {
     '사용자 체형: ' + (() => { const bd = bodyInfo(); return [bd.h ? '키 ' + bd.h + 'cm' : '', ...(bd.traits || [])].filter(Boolean).join(', ') || '정보 없음'; })() + ' (팁은 이 체형에 맞게)',
     '사용자 옷장:', closet.length ? closet.join('\n') : '(아직 없음)'
   ].join('\n');
-  setInspoStatus('AI가 ' + imgs.length + '장을 보고 있어요…');
+  setInspoStatus('AI가 ' + K + '장을 보고 있어요…');
   $('inspoRun').disabled = true;
   try {
     const v = await callClaude({ system, tool: STYLE_TOOL, maxTokens: 2500,
-      content: [...imgs.slice(0, 10).map(i => imgPart(i.photo)), { type: 'text', text: '이 코디들의 공통된 스타일을 정리해 줘.' }] });
+      content: [...pick.map(i => imgPart(i.photo)), { type: 'text', text: '이 코디들의 공통된 스타일을 정리해 줘.' }] });
     const okCat = c => !!CATS[c];
     const prof = {
       name: String(v.name || '내 추구미').slice(0, 20),
@@ -3808,11 +4103,11 @@ async function analyzeInspo() {
       tips: (v.tips || []).map(String).slice(0, 3),
       layering: (() => { const L = v.layering || {}, subOk = x => [...SUBS.top, ...SUBS.outer].some(y => y[0] === x), colOk = x => COLORS.some(y => y[0] === x) ? x : '';
         return { level: ['none', 'light', 'heavy'].includes(L.level) ? L.level : '', how: String(L.how || '').slice(0, 100),
-          formulas: (L.formulas || []).filter(f => subOk(f?.outer) && subOk(f?.inner)).map(f => ({ outer: f.outer, inner: f.inner, outerColor: colOk(f.outerColor), innerColor: colOk(f.innerColor), how: String(f.how || '').slice(0, 40) })).slice(0, 4) }; })(),
+          formulas: (L.formulas || []).filter(f => subOk(f?.outer) && subOk(f?.inner)).map(f => ({ outer: f.outer, inner: f.inner, outerColor: colOk(f.outerColor), innerColor: colOk(f.innerColor), how: String(f.how || '').slice(0, 40) })).slice(0, 8) }; })(),
       point: (() => { const P = v.point || {};
         return { base: ['톤온톤', '무채색', '무채색 베이스+포인트', '대비', '컬러 믹스'].includes(P.base) ? P.base : '', where: (P.where || []).map(String).slice(0, 2),
           colors: (P.colors || []).filter(c => COLORS.some(x => x[0] === c)).slice(0, 3), how: String(P.how || '').slice(0, 100) }; })(),
-      pairs: (v.pairs || []).filter(x => COLORS.some(y => y[0] === x?.upper) && COLORS.some(y => y[0] === x?.lower)).map(x => ({ upper: x.upper, lower: x.lower })).slice(0, 5),
+      pairs: (v.pairs || []).filter(x => COLORS.some(y => y[0] === x?.upper) && COLORS.some(y => y[0] === x?.lower)).map(x => ({ upper: x.upper, lower: x.lower })).slice(0, 8),
       missing: (v.missing || []).filter(x => okCat(x?.cat)).map(x => ({ cat: x.cat, sub: String(x.sub).slice(0, 20), color: String(x.color || '').slice(0, 10), why: String(x.why || '').slice(0, 80) })).slice(0, 3),
       at: todayStr(), n: imgs.length
     };
@@ -3833,7 +4128,10 @@ async function renderInspo() {
     [['', '상관없음'], ...FITS].map(([k, v]) => '<button data-v="' + k + '" class="' + ((pf[cat] || '') === k ? 'on' : '') + '">' + v + '</button>').join('') + '</div></div>').join('');
   // 캡처 목록
   const imgs = dbConn ? await dbAll('inspo') : [];
-  $('inspoGrid').innerHTML = imgs.length ? imgs.sort((a, b) => a.at - b.at).map(i => '<div class="ins"><img src="' + i.photo + '" alt=""><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button></div>').join('')
+  // v2.24 캡처가 100장 넘게 쌓일 수 있어서 기본은 12장만, 버튼으로 모두 보기
+  const allI = imgs.sort((a, b) => a.at - b.at), showI = state.inspoAll ? allI : allI.slice(0, 12);
+  $('inspoGrid').innerHTML = allI.length ? showI.map(i => '<div class="ins"><img src="' + i.photo + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button></div>').join('') +
+      (allI.length > 12 ? '<button class="btn" id="inspoMore" style="grid-column:1/-1">' + (state.inspoAll ? '접기' : '모두 보기 · ' + allI.length + '장') + '</button>' : '')
     : '<div class="small muted" style="grid-column:1/-1">아직 캡처가 없어요</div>';
   $('inspoRun').textContent = inspoProfile() ? '다시 분석하기' : 'AI로 분석하기';
   // 분석 결과
@@ -4150,7 +4448,7 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.19';
+const ALGO_VER = '2.24';
 function planFor(force, avoid = []) {
   const date = todayStr(state.day), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
   const plans = ls.get('plans', {});
@@ -4461,7 +4759,7 @@ $('inspoFile').onchange = async e => {
   if (fs.length > room) toast('10장까지만 넣었어요');
   renderInspo();
 };
-$('inspoGrid').onclick = async e => { const b = e.target.closest('button'); if (!b) return; await dbDel('inspo', b.dataset.id); renderInspo(); };
+$('inspoGrid').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; } await dbDel('inspo', b.dataset.id); renderInspo(); };
 $('inspoRun').onclick = analyzeInspo;
 // 체형
 {
@@ -4512,6 +4810,11 @@ $('obClose').onclick = closeBuilder;
 $('obSheet').onclick = e => { if (e.target.id === 'obSheet') closeBuilder(); };
 $('obRows').onclick = e => {
   const btn = e.target.closest('button'); if (!btn || !ob) return;
+  if (btn.closest('#obSock')) {   // v2.23 양말 색
+    ob.sock = btn.dataset.v || null;
+    $('obSock').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
+    $('obPreview').innerHTML = boardView(obCombo(ob)); drawObColor(); return;
+  }
   const row = btn.closest('.pick'), k = row.dataset.slot, id = btn.dataset.id;
   if (k === 'acc') {
     if (ob.acc.includes(id)) ob.acc = ob.acc.filter(x => x !== id);
@@ -4524,7 +4827,7 @@ $('obRows').onclick = e => {
     else if (ids.length < OB_MULTI[k]) ids.push(id);
     else { toast((k === 'tops' ? '상의는 3개' : '아우터는 2개') + '까지 겹쳐 입을 수 있어요'); return; }
     obArrange(k, ids);
-    row.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.id ? ids.includes(x.dataset.id) : !ids.length));
+    $('obRows').querySelectorAll('.pick[data-slot="' + k + '"] button').forEach(x => x.classList.toggle('on', x.dataset.id ? ids.includes(x.dataset.id) : !ids.length));
   } else {
     ob[k] = id || null;
     row.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
@@ -4595,7 +4898,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.21';
+const APP_VER = '2.24';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
