@@ -2240,7 +2240,7 @@ function makeCtx(avoid = []) {
   for (const back of [1, 2]) {
     const pl = plans[todayStr(state.day - back)]; if (!pl?.picks?.length) continue;
     pl.picks.forEach((r, k) => { const w = (k === 0 ? 1 : .45) * (back === 1 ? 1 : .6);
-      for (const [role, v] of [['t', 1.2], ['in', .5], ['o', .6], ['mid', .4], ['b', .6], ['s', .5]]) if (r[role]) recent[r[role]] = (recent[r[role]] || 0) + v * w; });
+      for (const [role, v] of [['t', 1.2], ['in', .5], ['mid', .4], ['b', .6], ['s', .5]]) if (r[role]) recent[r[role]] = (recent[r[role]] || 0) + v * w; });   // 겉 코트는 매일 같아도 됨 (사용자)
   }
   return { wd, L, band, outerRule, avoid, week, recent, tops: by('top'), bottoms: by('bottom'), outers: by('outer'), shoes };
 }
