@@ -458,7 +458,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   </div>
   <div class="card stack">
     <h3>추구미 보드</h3>
-    <div class="small muted">마음에 드는 코디 캡처예요. ♥를 누르면 탐나는 사진으로 앞에 모아 두고, AI로 다시 분석할 땐 그중 16장을 골고루 봐요</div>
+    <div class="small muted">마음에 드는 코디 캡처예요. ♥를 누르면 탐나는 사진으로 앞에 모아 두고 닮은 코디를 더 자주 골라요. 추구미 정리는 밤 백업 때 Claude가 전부(같은 코디 사진은 한 장으로, ♥는 더 크게) 보고 보내 줘요. 여기 'AI로 분석하기'는 16장만 봐요</div>
     <div class="ins-grid" id="inspoGrid"></div>
     <input type="file" id="inspoFile" accept="image/*" multiple hidden>
     <div class="row"><button class="btn" id="inspoAdd">캡처 추가</button><button class="btn pri" id="inspoRun">AI로 분석하기</button></div>
@@ -538,7 +538,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.37</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.38</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2130,7 +2130,8 @@ function inspoMatch(c) {
   // 레이어드 공식
   // v2.26: 공식 여러 개 중 가장 잘 맞는 하나 (종류가 맞으면 3/3/2, 색까지 맞으면 +1.5 — 예: 블랙 울코트 안 레드 티)
   let fb = null;
-  const fit = (s0, A, B, f) => famColor(f.outerColor, A.color) && famColor(f.innerColor, B.color) ? [s0 + 1.5, A.color + ' ' + A.sub + ' 안 ' + B.color + ' ' + B.sub] : [s0, A.sub + ' 안 ' + B.sub];
+  const fit = (s0, A, B, f) => { s0 += f.liked ? 1 : 0;   // v2.38 ♥ 사진에서 나온 공식은 +1
+    return famColor(f.outerColor, A.color) && famColor(f.innerColor, B.color) ? [s0 + 1.5, A.color + ' ' + A.sub + ' 안 ' + B.color + ' ' + B.sub] : [s0, A.sub + ' 안 ' + B.sub]; };
   for (const f of L.formulas || []) {
     const r = inn && sameSub(f.outer, t?.sub) && sameSub(f.inner, inn.sub) ? fit(3, t, inn, f)
       : o && c.mid && sameSub(f.outer, o.sub) && sameSub(f.inner, c.mid.sub) ? fit(3, o, c.mid, f)
@@ -2156,8 +2157,8 @@ function inspoMatch(c) {
   else if (P.base === '컬러 믹스' && pN >= 2) v += 1.5;
   // 위아래 색 조합
   const up = [t, o].filter(Boolean);
-  const pair = (pr.pairs || []).find(x => up.some(u => famColor(x.upper, u.color)) && b && (famColor(x.lower, b.color) || bottomKeys(b).some(k => famColor(x.lower, k))));
-  if (pair) { v += 2.5; hits.push('추구미 색 조합(' + pair.upper + ' × ' + pair.lower + ')'); }
+  const pair = [...(pr.pairs || [])].sort((p, q) => (q.liked ? 1 : 0) - (p.liked ? 1 : 0)).find(x => up.some(u => famColor(x.upper, u.color)) && b && (famColor(x.lower, b.color) || bottomKeys(b).some(k => famColor(x.lower, k))));
+  if (pair) { v += 2.5 + (pair.liked ? 1 : 0); hits.push('추구미 색 조합(' + pair.upper + ' × ' + pair.lower + ')'); }   // v2.38 ♥ 조합 +1
   // 색·아이템·무드
   const its = [t, inn, b, o].filter(Boolean);
   v += Math.min(2.4, its.filter(i => (pr.colors || []).includes(i.color)).length * .8);
@@ -2172,7 +2173,7 @@ const inspoBonus = c => -Math.min(8, inspoMatch(c).v) * .55;
    사진 설명(note)을 '+'·','·'안에' 등으로 나눠 조각마다 종류·색을 읽고, 코디 옷과 맞춰 봄
    점수는 ×0.5 가산
    3안 중 닮은 안(3.5 이상)이 없으면 1안은 가장 닮은 안으로 */
-const LK_ALIAS = { '오트밀': '베이지', '라이트베이지': '베이지', '샌드': '베이지', '카멜': '브라운', '다크브라운': '브라운', '모카': '브라운', '틸그레이': '그레이', '라이트그레이': '그레이', '멜란지': '그레이', '차콜그레이': '차콜', '올리브그레이': '카키', '올리브': '카키', '라이트블루': '스카이블루', '하늘색': '스카이블루', '미드블루': '중청', '블랙워치': '네이비', '와인': '버건디', '머스타드': '옐로', '민트': '라이트그린', '흰': '화이트', '검정': '블랙', '청': '중청' };
+const LK_ALIAS = { '오트밀': '베이지', '라이트베이지': '베이지', '샌드': '베이지', '카멜': '브라운', '다크브라운': '브라운', '모카': '브라운', '틸그레이': '그레이', '라이트그레이': '그레이', '멜란지': '그레이', '차콜그레이': '차콜', '올리브그레이': '카키', '올리브': '카키', '라이트블루': '스카이블루', '하늘색': '스카이블루', '미드블루': '중청', '블랙워치': '네이비', '와인': '버건디', '머스타드': '옐로', '민트': '라이트그린', '흰': '화이트', '검정': '블랙', '청': '중청', '러스트': '테라코타', '레드오렌지': '테라코타', '세이지': '라이트그린', '토프': '브라운' };
 const LK_COLS = [...COLORS.map(c => c[0]).filter(c => c !== '패턴'), ...Object.keys(LK_ALIAS)].sort((a, b) => b.length - a.length);
 const LK_KINDS = [
   ['tie', p => /어깨|두른|허리에|허리 /.test(p)], ['hoodzip', p => /후드\s?집업/.test(p)], ['cardigan', p => /가디건|집업\s?니트|니트\s?집업/.test(p)],
@@ -4532,8 +4533,10 @@ async function analyzeInspo() {
   if (imgs.length < 1) { setInspoStatus('캡처를 먼저 넣어 주세요', true); return; }
   if (!aiKey()) { setInspoStatus('설정 탭에서 API 키를 먼저 넣어 주세요', true); return; }
   // v2.24: 앞 10장만 → 전체에서 고르게 최대 16장 (캡처가 100장 넘게 쌓여도 골고루 보게)
-  const K = Math.min(16, imgs.length), pick = Array.from({ length: K }, (_, i) => imgs[Math.floor(i * imgs.length / K)]);
-  if (!confirm('캡처 ' + imgs.length + '장 중 ' + K + '장을 골고루 골라 AI가 다시 분석해요. 1번에 100원 안팎이 들고, 지금 추구미 정리는 새 결과로 바뀌어요. 할까요?')) return;
+  // v2.38 같은 코디 사진(dup)은 빼고, ♥ 사진 먼저 (최대 8장) 나머지는 골고루
+  const pool = imgs.filter(i => !i.dup), lk = pool.filter(i => i.liked).slice(0, 8), rest = pool.filter(i => !lk.includes(i));
+  const K = Math.min(16, pool.length), nR = Math.min(rest.length, K - lk.length), pick = [...lk, ...Array.from({ length: nR }, (_, i) => rest[Math.floor(i * rest.length / nR)])];
+  if (!confirm('캡처 ' + pool.length + '장 중 ' + K + '장(♥ ' + lk.length + '장 먼저)을 골라 AI가 다시 분석해요. 전부 보는 정리는 밤 백업 때 Claude가 해 줘요. 1번에 100원 안팎이 들고, 지금 추구미 정리는 새 결과로 바뀌어요. 할까요?')) return;
   const closet = [...new Set(state.items.map(i => CATS[i.cat] + ': ' + i.color + ' ' + i.sub + (FIT_CATS.includes(i.cat) ? ' (' + FIT_LABEL[i.fit || 'regular'] + ')' : '')))].slice(0, 120);
   const system = [
     '너는 남성 스타일리스트다. 사용자가 좋아하는 코디 이미지들의 공통점을 찾아 record_style로 기록한다.',
@@ -4735,7 +4738,7 @@ async function renderInspo() {
     '<div class="sec">핏</div><div class="small">' + FIT_CATS.filter(k => pr.fit[k]).map(k => CATS[k] + ' ' + FIT_LABEL[pr.fit[k]]).join(' · ') + '</div>' +
     '<div class="sec">대표 아이템</div><div class="tips">' + pr.items.map(x => '<span class="tag">' + esc(x.sub) + '</span>').join('') + '</div>' +
     (pr.layering ? '<div class="sec">레이어드</div><div class="small">' + esc(({ none: '거의 안 겹쳐요', light: '가볍게 한 겹', heavy: '여러 겹 겹쳐요' })[pr.layering.level] || '') + (pr.layering.how ? ' · ' + esc(pr.layering.how) : '') + '</div>' +
-      (pr.layering.formulas.length ? '<ul>' + pr.layering.formulas.map(f => '<li>' + esc([f.outerColor, f.outer].filter(Boolean).join(' ') + ' 안 ' + [f.innerColor, f.inner].filter(Boolean).join(' ')) + (f.how ? ' <span class="muted">· ' + esc(f.how) + '</span>' : '') + '</li>').join('') + '</ul>' : '') : '') +
+      (pr.layering.formulas.length ? '<ul>' + pr.layering.formulas.map(f => '<li>' + (f.liked ? '♥ ' : '') + esc([f.outerColor, f.outer].filter(Boolean).join(' ') + ' 안 ' + [f.innerColor, f.inner].filter(Boolean).join(' ')) + (f.how ? ' <span class="muted">· ' + esc(f.how) + '</span>' : '') + '</li>').join('') + '</ul>' : '') : '') +
     (pr.point ? '<div class="sec">포인트 주는 법</div><div class="small">' + esc([pr.point.base, pr.point.where.length ? pr.point.where.join('·') + '에 포인트' : '', pr.point.colors.join('·')].filter(Boolean).join(' · ')) + '</div>' + (pr.point.how ? '<div class="small muted">' + esc(pr.point.how) + '</div>' : '') : '') +
     ((pr.pairs || []).length ? '<div class="sec">색 조합</div><div class="tips">' + pr.pairs.map(x => '<span class="tag">' + esc(x.upper + ' × ' + x.lower) + '</span>').join('') + '</div>' : '') +
     (!pr.layering ? '<div class="small muted" style="margin-top:8px">다시 분석하면 레이어드·포인트 방식까지 읽어요</div>' : '') +
@@ -5062,6 +5065,9 @@ async function importUpdate(d) {
     plans[d.picks.date] = { key, picks: d.picks.list.slice(0, 3).map(r => ({ ...r, ai: r.ai ? { ...r.ai, by: 'claude' } : null })), at: d.at || Date.now(), ver: ALGO_VER, ai: true, claude: true, compare: String(d.picks.compare || '').slice(0, 400) };
     ls.set('plans', plans); n.picks = Math.min(3, d.picks.list.length);
   }
+  let np = false, nd = 0;   // v2.38 Claude가 전부 보고 만든 추구미 정리 + 같은 코디 사진 표시
+  if (d.profile && typeof d.profile === 'object' && d.profile.name && d.profile.layering) { const old = inspoProfile() || {}; ls.set('inspo', { ...d.profile, missing: Array.isArray(d.profile.missing) ? d.profile.missing : old.missing || [], by: 'claude' }); np = true; }
+  if (d.inspoDup && typeof d.inspoDup === 'object') { for (const r of await dbAll('inspo')) { const v = d.inspoDup[r.id] || null; if ((r.dup || null) !== v) { if (v) r.dup = v; else delete r.dup; await dbPut('inspo', r); } if (v) nd++; } }
   let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
   if (d.inspoNotes && typeof d.inspoNotes === 'object') { const all = await dbAll('inspo');
     for (const [id, v] of Object.entries(d.inspoNotes)) { const r = all.find(x => x.id === id), note = typeof v === 'string' ? v : v?.note; if (!r || !note) continue; r.note = String(note).slice(0, 160); if (v?.tag) r.tag = String(v.tag).slice(0, 40); await dbPut('inspo', r); ni++; }
@@ -5070,7 +5076,7 @@ async function importUpdate(d) {
   if (Array.isArray(d.known) && d.known.length) { const k = new Set(ls.get('claudeKnown', [])), b0 = k.size; for (const h of d.known) if (/^[0-9a-f]{20}\.\w+$/.test(h)) k.add(h); nk = k.size - b0; ls.set('claudeKnown', [...k].slice(-6000)); }
   if (d.taste && (d.taste.text || (d.taste.bullets || []).length)) ls.set('claudeTaste', { at: d.at || Date.now(), text: String(d.taste.text || '').slice(0, 400), bullets: (d.taste.bullets || []).map(String).slice(0, 6) });
   state.items = await dbAll('items');
-  const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', d.taste ? '취향 메모' : ''].filter(Boolean);
+  const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
@@ -5084,6 +5090,7 @@ async function importData(file) {
     for (const l of data.logs || []) if (l && l.date && Array.isArray(l.ids)) await dbPut('logs', l);
     const likedIds = new Set((await dbAll('inspo')).filter(x => x.liked).map(x => x.id));   // v2.26 다시 가져와도 탐나요 표시는 그대로
     for (const i of data.inspo || []) if (i && i.id && i.photo) await dbPut('inspo', likedIds.has(i.id) ? { ...i, liked: true } : i);
+    await loadLiked();   // v2.38 백업을 불러와도 ♥ 반영
     if (data.profile) ls.set('inspo', data.profile);
     if (data.prefFit) ls.set('prefFit', data.prefFit);
     if (data.body) ls.set('body', data.body);
@@ -5587,7 +5594,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.37';
+const APP_VER = '2.38';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
