@@ -534,7 +534,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.35</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.36</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -790,6 +790,7 @@ function midOk(mid, o) {
 }
 // v2.13: 니트 아우터(가디건·니트 집업)는 아무리 두꺼워도 혼자 입으면 바람이 통해서 보온 3까지만 인정 → 추운 날엔 코트 안에 입히게
 // 울 소재라도 코트·블레이저는 니트가 아님 (실제 옷장 실험에서 울코트가 니트로 잡혀 보온이 깎이던 버그)
+const FLEECE_IN = ['셔츠', '긴팔티', '반팔티', '폴로셔츠'];   // v2.36 플리스 안에 입는 옷
 const hoodOuter = o => !!o && o.cat === 'outer' && (o.sub === '후드집업' || (!OVER_SUBS.includes(o.sub) && /후드|후디|hood/i.test(o.memo || '') && /집업|스웻|zip/i.test(o.memo || '')));   // v2.31 후드집업 종류 (v2.30: 다른 종류로 등록된 후드 집업도 이름으로)
 const knitOuter = o => !!o && o.cat === 'outer' && (o.sub === '가디건' || o.material === '니트' || (o.material === '울' && !OVER_SUBS.includes(o.sub) && o.sub !== '블레이저'));
 const outerWarm = (o, mid) => !o ? 0 : mid ? Math.min(5.5, o.warmth + (mid.warmth >= 3 ? 1 : .5)) : knitOuter(o) ? Math.min(3, o.warmth) : o.warmth;
@@ -2308,7 +2309,8 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (mid && (!midOk(mid, o) || collarClash(mid, t, inn))) return null;    // 안 아우터도 같은 규칙
   if (t.sub === '후드티' && (knitOuter(mid) || knitOuter(o))) return null;   // 니트+후드 금지(사용자)는 니트 가디건·집업 아래 후드도 마찬가지
   if ((hoodOuter(o) && [mid, t, inn].some(i => isKnit(i) || knitOuter(i))) || (hoodOuter(mid) && [t, inn].some(isKnit))) return null;
-  if ([t, inn].some(i => i && i.sub === '후드티') && (hoodOuter(o) || hoodOuter(mid))) return null;   // v2.31 후드 위 후드 X   // v2.30 '셔츠자켓'으로 등록된 후드 집업도 후드 (니트+후드 금지)
+  if ([t, inn].some(i => i && i.sub === '후드티') && (hoodOuter(o) || hoodOuter(mid))) return null;
+  if ([o, mid].some(i => i && i.sub === '플리스') && !FLEECE_IN.includes(t.sub)) return null;   // v2.36 플리스 안엔 셔츠·티만 (사용자: 플리스 + 니트는 너무 두꺼움)   // v2.31 후드 위 후드 X   // v2.30 '셔츠자켓'으로 등록된 후드 집업도 후드 (니트+후드 금지)
   if (rxBlock({ o, mid, t, in: inn, b, s }, x)) return null;                // v2.27 내 코멘트 규칙 (확실한 규칙)
   if (isShortShirt(t) && (knitOuter(mid) || knitOuter(o))) return null;      // v2.24 사용자: "반팔셔츠 위에는 니트 안 입어" → 니트 가디건·집업도 마찬가지
   let score = itemPenalty({ ...t, warmth: layeredWarmth(t, inn) }, band.top, 1) + itemPenalty(b, band.bottom, 1);
@@ -3549,6 +3551,7 @@ function obWarnings(c) {
     if (cl.length >= 2) w.push(josa(nm(cl[0]), '과', '와') + ' ' + nm(cl[1]) + ' 둘 다 카라가 있어서 겹쳐요');
   }
   if (t && ((t.sub === '후드티' && (knitOuter(o) || knitOuter(mid))) || (hoodOuter(o) && [mid, t, inn].some(i => isKnit(i) || knitOuter(i))) || (hoodOuter(mid) && [t, inn].some(isKnit)) || (inn && ((inn.sub === '후드티' && isKnit(t)) || (t.sub === '후드티' && isKnit(inn)))))) w.push('니트와 후드는 같이 안 입기로 했어요');
+  if (t && [o, mid].some(x => x && x.sub === '플리스') && !FLEECE_IN.includes(t.sub)) w.push('플리스 안에는 셔츠나 티만 입어요. 니트나 맨투맨을 넣으면 너무 두꺼워져요');
   else if (t && inn && !layerAllowed(t, inn)) w.push(t.sub + ' 안에 ' + inn.sub + '는 정해 둔 레이어드 방식이 아니에요');
   if (t && isShortShirt(t) && (knitOuter(o) || knitOuter(mid))) w.push('반팔 셔츠 위엔 니트를 안 입기로 했어요');
   for (const it of [o, mid, t, inn, b, c.s].filter(Boolean)) { const r = rxOf(it); if (!r) continue;   // v2.27 내 코멘트 규칙
@@ -5481,7 +5484,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.35';
+const APP_VER = '2.36';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
