@@ -244,6 +244,10 @@ input[type=number]{width:100%;min-height:46px;border-radius:12px;border:1px soli
 /* 옷 등록/수정 시트 */
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:10;align-items:flex-end;justify-content:center}
 .sheet.on{display:flex}
+.lkrow{display:flex;align-items:center;gap:10px;width:100%;margin:8px 0 0;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;font:inherit;text-align:left}
+.lkrow img{width:40px;height:52px;object-fit:cover;border-radius:8px;flex:none}
+.lkrow span{font-size:13px;display:flex;flex-direction:column}
+.lkrow small{color:var(--sub);font-size:12px}
 .panel{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + var(--bottom))}
 .panel h2{font-size:20px}
 .photo-pick{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:4/3;border:2px dashed var(--line);border-radius:18px;background:var(--card);overflow:hidden;color:var(--sub);padding:0}
@@ -534,7 +538,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.36</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.37</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2164,6 +2168,88 @@ function inspoMatch(c) {
   return { v: Math.max(-3, Math.min(10, v)), hits };
 }
 const inspoBonus = c => -Math.min(8, inspoMatch(c).v) * .55;
+/* v2.37 탐나요 ♥ 사진을 닮은 코디는 확실히 가산 (사용자: "탐나요 눌러놓는 코디는 좀 더 스코어 높게")
+   사진 설명(note)을 '+'·','·'안에' 등으로 나눠 조각마다 종류·색을 읽고, 코디 옷과 맞춰 봄
+   점수는 ×0.5 가산
+   3안 중 닮은 안(3.5 이상)이 없으면 1안은 가장 닮은 안으로 */
+const LK_ALIAS = { '오트밀': '베이지', '라이트베이지': '베이지', '샌드': '베이지', '카멜': '브라운', '다크브라운': '브라운', '모카': '브라운', '틸그레이': '그레이', '라이트그레이': '그레이', '멜란지': '그레이', '차콜그레이': '차콜', '올리브그레이': '카키', '올리브': '카키', '라이트블루': '스카이블루', '하늘색': '스카이블루', '미드블루': '중청', '블랙워치': '네이비', '와인': '버건디', '머스타드': '옐로', '민트': '라이트그린', '흰': '화이트', '검정': '블랙', '청': '중청' };
+const LK_COLS = [...COLORS.map(c => c[0]).filter(c => c !== '패턴'), ...Object.keys(LK_ALIAS)].sort((a, b) => b.length - a.length);
+const LK_KINDS = [
+  ['tie', p => /어깨|두른|허리에|허리 /.test(p)], ['hoodzip', p => /후드\s?집업/.test(p)], ['cardigan', p => /가디건|집업\s?니트|니트\s?집업/.test(p)],
+  ['fleece', p => /플리스/.test(p)], ['padding', p => /패딩|다운|파카/.test(p)], ['coat', p => /코트|발마칸|더플/.test(p)],
+  ['jacket', p => /재킷|자켓|블루종|블레이저/.test(p)], ['shirt', p => /셔츠|플란넬/.test(p.replace(/티셔츠|스웻셔츠/g, ''))],
+  ['hood', p => /후드|후디/.test(p)], ['sweat', p => /스웻|맨투맨/.test(p)], ['knit', p => /니트|스웨터|터틀넥|모크넥|헨리/.test(p)],
+  ['tee', p => /(^|\s)티(\s|$)|티셔츠|긴팔티|반팔티/.test(p)], ['denim', p => /데님|청바지|진청|연청|중청/.test(p)],
+  ['pants', p => /팬츠|슬랙스|치노|바지|코듀로이/.test(p)], ['leather', p => /더비|로퍼|구두|부츠/.test(p)], ['sneaker', p => /스니커즈|운동화|컨버스|러닝화/.test(p)]
+];
+function lkParts(note) {
+  return String(note || '').replace(/\(.*?\)/g, ' ').split(/\+|,|×|안에|그 사이로|위에|랑|하고/).map(x => x.trim()).filter(Boolean).map(p => {
+    const kd = LK_KINDS.find(([, f]) => f(p)); if (!kd) return null;
+    let col = null, at = 1e9; for (const w of LK_COLS) { const i = p.indexOf(w); if (i >= 0 && i < at) { at = i; col = LK_ALIAS[w] || w; } }
+    return { kind: kd[0], col, txt: p };
+  }).filter(Boolean).slice(0, 6);
+}
+const LK_SUB = { '울코트': 'coat', '트렌치코트': 'coat', '숏패딩': 'padding', '롱패딩': 'padding', '패딩조끼': 'padding', '블루종': 'jacket', '데님자켓': 'jacket', '레더자켓': 'jacket', '블레이저': 'jacket', '바람막이': 'jacket', '셔츠자켓': 'jacket', '플리스': 'fleece', '가디건': 'cardigan', '후드집업': 'hoodzip',
+  '셔츠': 'shirt', '린넨셔츠': 'shirt', '폴로셔츠': 'shirt', '긴팔티': 'tee', '반팔티': 'tee', '민소매': 'tee', '맨투맨': 'sweat', '후드티': 'hood', '얇은 니트': 'knit', '두꺼운 니트': 'knit', '터틀넥': 'knit',
+  '구두': 'leather', '로퍼': 'leather', '부츠': 'leather', '스니커즈': 'sneaker', '러닝화': 'sneaker' };
+function lkKinds(it, isTie) {
+  if (isTie) return ['tie'];
+  const k = new Set(), m = it.memo || '';
+  if (LK_SUB[it.sub]) k.add(LK_SUB[it.sub]);
+  if (it.cat === 'outer') { if (/코트/.test(m)) k.add('coat'); if (/패딩|다운|파카/.test(m)) k.add('padding'); if (/재킷|자켓|블루종/.test(m)) k.add('jacket'); }
+  if (it.cat === 'bottom') { k.add('pants'); if (isDenim(it)) k.add('denim'); }
+  if (it.cat === 'shoes' && /더비|로퍼|구두|부츠/.test(m)) k.add('leather');
+  return [...k];
+}
+const LK_NEAR = [['화이트', '아이보리', '크림'], ['그레이', '차콜'], ['네이비', '딥블루'], ['블루', '데님', '중청']];
+const lkCol = (a, b) => !!a && !!b && (famColor(a, b) || LK_NEAR.some(g => g.includes(layerKey(a)) && g.includes(layerKey(b))) || LK_NEAR.some(g => g.includes(a) && g.includes(b)));
+const LK_LOW = { pants: 1, denim: 1, leather: 1, sneaker: 1 };   // 바지·신발: 닮음 판단엔 덤으로만
+const LK_OUTER = ['coat', 'padding', 'jacket', 'fleece', 'cardigan', 'hoodzip'], LK_HEAVY = ['coat', 'padding'];
+/* v2.37 '닮았어요' 기준 (사용자: "맨 겉옷 색·종류, 겹치는 방식" / 사진에 없는 겉옷을 더 걸치면 닮은 걸로 안 봄, 코트·패딩은 벗으면 같은 룩이라 괜찮음)
+   1) 코디에서 보이는 겉: 사진에 코트·패딩이 없으면 맨 위 코트·패딩은 빼고 봄
+   2) 그 겉(아우터나 상의) 종류·색이 사진의 맨 겉 조각과 같아야 함
+   3) 사진의 아우터·상의 조각(겹치는 방식)이 코디에 다 있어야 하고, 코디에 사진에 없는 아우터가 남으면 X
+   점수: 기본 4, 나머지 위쪽 조각 색 같으면 +0.8씩, 바지 색 +0.6, 신발 종류·색 +0.3씩 (최대 7). 한 벌짜리 사진은 맨 겉이 같으면 3 */
+function likedMatch(c) {
+  const L = state.liked || []; if (!L.length || !c || !c.t) return { v: 0 };
+  let best = { v: 0 };
+  for (const r of L) {
+    const tp = r.parts.filter(p => !LK_LOW[p.kind]), low = r.parts.filter(p => LK_LOW[p.kind]); if (!tp.length) continue;
+    const head = tp.find(p => LK_OUTER.includes(p.kind)) || tp.find(p => p.kind !== 'tie') || tp[0];
+    const heavyIn = tp.some(p => LK_HEAVY.includes(p.kind));
+    const outs = [c.o, c.mid].filter(Boolean).filter((it, j) => !(j === 0 && !heavyIn && lkKinds(it).some(k => LK_HEAVY.includes(k))));
+    const upper = [...outs, c.t, c.in].filter(Boolean).map(i => ({ i, k: lkKinds(i) }));
+    if (c.tie) upper.push({ i: c.tie, k: ['tie'] });
+    const colOk = (p, x) => !!p.col && (lkCol(p.col, x.i.color) || (x.i.cat === 'bottom' && bottomKeys(x.i).some(q => lkCol(p.col, q))));
+    const top0 = upper[0];   // 코디에서 맨 겉
+    if (!top0.k.includes(head.kind) || (head.col && !colOk(head, top0))) continue;
+    const used = new Set([top0]); let ok = true, cTop = head.col ? 1 : 0, v = 4;
+    for (const p of tp) { if (p === head) continue;
+      const cand = upper.filter(x => !used.has(x) && x.k.includes(p.kind)); if (!cand.length) { ok = false; break; }
+      const hit = cand.find(x => colOk(p, x)) || cand[0]; used.add(hit); if (colOk(p, hit)) { cTop++; v += .8; } }
+    if (!ok) continue;
+    if (tp.length === 1) v = 3;
+    else if (upper.some(x => !used.has(x) && x.i.cat === 'outer')) continue;   // 사진에 없는 아우터를 더 걸침
+    for (const p of low) { const it = p.kind === 'leather' || p.kind === 'sneaker' ? c.s : c.b; if (!it) continue;
+      const k = lkKinds(it); if (!k.includes(p.kind)) continue; const x = { i: it };
+      if (it === c.b) { if (colOk(p, x)) v += .6; } else { v += .3; if (colOk(p, x)) v += .3; } }
+    v = Math.min(7, v);
+    if (v > best.v) best = { v, ref: r, cTop, tops: tp.length };
+  }
+  return best;
+}
+async function loadLiked() {
+  try { const all = dbConn ? await dbAll('inspo') : [];
+    state.liked = all.filter(x => x.liked && x.note).map(x => ({ id: x.id, photo: x.photo, note: x.note, parts: lkParts(x.note) })).filter(r => r.parts.length);
+    state.likedNoNote = all.filter(x => x.liked && !x.note).length;
+  } catch { state.liked = []; }
+}
+function openLiked(id) {
+  const r = (state.liked || []).find(x => x.id === id); if (!r) return;
+  let d = $('lkView'); if (!d) { d = document.createElement('div'); d.id = 'lkView'; d.className = 'sheet'; document.body.appendChild(d); d.onclick = () => d.classList.remove('on'); }
+  d.innerHTML = '<div class="panel stack" style="text-align:center"><img src="' + r.photo + '" alt="" style="width:100%;max-height:70vh;object-fit:contain;border-radius:14px"><div class="small">♥ ' + esc(r.note) + '</div><button class="btn">닫기</button></div>';
+  d.classList.add('on');
+}
 
 // 비·눈·바람에 따른 점수
 const LIGHT = ['화이트', '아이보리', '베이지', '스카이블루'];
@@ -2340,6 +2426,8 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   const insp = inspoMatch({ t, in: inn, b, o, s, mid });
   score += tastePenalty({ t, in: inn, b, o, s, mid, ce: colorEval([o, mid, t, inn, b, s]) });
   score += fitPenalty(t, b, o) + bodyPenalty(t, b, o) - Math.min(8, insp.v) * .55;   // 최대 약 4.4점 (색 조합 영향과 비슷)
+  const lk = state.useInspo && state.liked?.length ? likedMatch({ t, in: inn, b, o, s, mid }).v : 0;
+  score -= lk * .5;   // v2.37 탐나요 ♥ 닮은 코디 (최대 3.5점, 나머지는 '3안 중 1안' 규칙이 맡음)
   if (s) score += state.sit && s.styles?.length && !s.styles.includes(state.sit) ? 2 : 0;
   if (s && state.tripUsed?.[s.id]) score -= 2;             // 여행: 신발은 같은 걸로
   score += weatherPenalty(wd, b, o, s) + detailPenalty([o, mid, t, inn, b, s], wd);
@@ -2358,7 +2446,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (avoid.includes(b.id)) score += 2;
   if (x.recent) for (const it of [t, inn, b, o, mid, s]) if (it && x.recent[it.id]) score += Math.min(2.4, x.recent[it.id]);   // v2.28 어제·그제 추천 반복 줄이기
   score += Math.random() * 1.2;                            // 매번 살짝 다르게
-  return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v };
+  return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk };
 }
 
 /* 2단계 탐색
@@ -2439,6 +2527,13 @@ function buildCombos(avoid = [], A = null) {
     const lim = picks[2].score + 6;
     const best = combos.filter(c => c.score <= lim && !picks.includes(c) && picks.slice(0, 2).every(p => diffKey(p) !== diffKey(c) && !(c.in && p.in === c.in))).sort((p, q) => (q.insp || 0) - (p.insp || 0))[0];
     if (best && (best.insp || 0) >= 3 && (best.insp || 0) > top + 1) picks[2] = best;
+  }
+  // v2.37 탐나요 ♥를 닮은 안이 하나도 없으면 3안 중 1안은 가장 닮은 안으로 (날씨는 지키는 범위에서: 3안째보다 6 이내)
+  if (state.useInspo && state.liked?.length && picks.length === 3 && !A && !picks.some(p => (p.lk || 0) >= 3.5)) {
+    const lim = picks[2].score + 6;
+    const k0 = picks[2].insp >= 3 && picks[1].insp < 3 ? 1 : 2, others = picks.filter((_, j) => j !== k0);
+    const best = combos.filter(c => (c.lk || 0) >= 3.5 && c.score <= lim && !picks.includes(c) && others.every(p => diffKey(p) !== diffKey(c) && !(c.in && p.in === c.in))).sort((p, q) => q.lk - p.lk || p.score - q.score)[0];
+    if (best) picks[k0] = best;
   }
   picks.forEach(c => { addExtras(c, wd); pinExtra(c, A); });
   capTies(picks);
@@ -3303,6 +3398,8 @@ function renderOutfit() {
       return '<div class="itemact" id="itemAct"><div class="ia-name">' + esc(sel.memo && sel.memo !== '샘플' ? sel.memo : sel.color + ' ' + sel.sub) + '</div><div class="ia-btns">' +
         '<button class="btn dark" data-a="swap">이것만 바꾸기</button>' + (core ? '' : '<button class="btn" data-a="drop">이것만 빼기</button>') +
         (sel === c.u || sel === c.tie ? '' : '<button class="btn" data-a="pin">이걸로 3세트</button>') + '<button class="btn" data-a="excl">' + dayW + '은 안 입기</button></div></div>'; })() +
+    (() => { const m = state.useInspo ? likedMatch(c) : { v: 0 }; if (!m.ref) return '';   // v2.37 어느 ♥ 사진을 닮았는지
+      return '<button class="lkrow" id="lkRow" data-id="' + esc(m.ref.id) + '"><img src="' + m.ref.photo + '" alt=""><span>♥ 탐나요 사진이랑 닮았어요<small>' + (m.cTop >= m.tops ? '겉옷이랑 색까지 비슷해요' : '겉옷이랑 입는 방식이 비슷해요') + '</small></span></button>'; })() +
     '<div class="minirow"><button class="mini-btn" id="nopeBtn">' + (ck + 1) + '안 별로예요</button></div>' +   // v2.35
     compareBox(state.combos, labs) +
     (() => { const rs = reasons(c); return '<details class="small muted"><summary>날씨·색 근거</summary>' + colorBox(c.ce) + '<ul class="why">' + rs.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul></details>'; })() +
@@ -3330,6 +3427,7 @@ function renderOutfit() {
   };
   $('wearBtn').onclick = () => wear(c);
   $('nopeBtn').onclick = () => openPickFb(ck);
+  if ($('lkRow')) $('lkRow').onclick = () => openLiked($('lkRow').dataset.id);
   $('itemChips').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.selItem = state.selItem === b.dataset.id ? null : b.dataset.id; renderOutfit(); };
   // 그림에서 옷 누르기: 누끼의 투명한 부분은 건너뛰고 실제로 옷이 있는 그림을 고름
   $('outBoard').onclick = e => { const id = boardHit(e); state.selItem = id && state.selItem !== id ? id : null; renderOutfit(); };
@@ -4964,11 +5062,15 @@ async function importUpdate(d) {
     plans[d.picks.date] = { key, picks: d.picks.list.slice(0, 3).map(r => ({ ...r, ai: r.ai ? { ...r.ai, by: 'claude' } : null })), at: d.at || Date.now(), ver: ALGO_VER, ai: true, claude: true, compare: String(d.picks.compare || '').slice(0, 400) };
     ls.set('plans', plans); n.picks = Math.min(3, d.picks.list.length);
   }
+  let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
+  if (d.inspoNotes && typeof d.inspoNotes === 'object') { const all = await dbAll('inspo');
+    for (const [id, v] of Object.entries(d.inspoNotes)) { const r = all.find(x => x.id === id), note = typeof v === 'string' ? v : v?.note; if (!r || !note) continue; r.note = String(note).slice(0, 160); if (v?.tag) r.tag = String(v.tag).slice(0, 40); await dbPut('inspo', r); ni++; }
+    if (ni) await loadLiked(); }
   let nk = 0;   // v2.29 Claude 저장소에 이미 있는 사진 목록 (가벼운 백업에서 뺄 사진)
   if (Array.isArray(d.known) && d.known.length) { const k = new Set(ls.get('claudeKnown', [])), b0 = k.size; for (const h of d.known) if (/^[0-9a-f]{20}\.\w+$/.test(h)) k.add(h); nk = k.size - b0; ls.set('claudeKnown', [...k].slice(-6000)); }
   if (d.taste && (d.taste.text || (d.taste.bullets || []).length)) ls.set('claudeTaste', { at: d.at || Date.now(), text: String(d.taste.text || '').slice(0, 400), bullets: (d.taste.bullets || []).map(String).slice(0, 6) });
   state.items = await dbAll('items');
-  const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', d.taste ? '취향 메모' : ''].filter(Boolean);
+  const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', d.taste ? '취향 메모' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
@@ -5344,7 +5446,8 @@ $('inspoFile').onchange = async e => {
   renderInspo();
 };
 $('inspoGrid').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }
-  if (b.dataset.like) { const r = (await dbAll('inspo')).find(x => x.id === b.dataset.like); if (r) { r.liked = !r.liked; await dbPut('inspo', r); toast(r.liked ? '탐나요 표시했어요. 사야 할 아이템 사진에도 먼저 써요' : '탐나요 표시를 뺐어요'); } renderInspo(); return; }
+  if (b.dataset.like) { const r = (await dbAll('inspo')).find(x => x.id === b.dataset.like); if (r) { r.liked = !r.liked; await dbPut('inspo', r); await loadLiked();
+      toast(!r.liked ? '탐나요 표시를 뺐어요' : r.note ? '탐나요 표시했어요. 다음 추천부터 이 사진이랑 닮은 코디를 더 자주 골라요' : '탐나요 표시했어요. 이 사진은 설명이 없어서 밤 백업 때 Claude가 설명을 달면 추천에 들어가요'); } renderInspo(); return; }
   await dbDel('inspo', b.dataset.id); renderInspo(); };
 $('inspoRun').onclick = analyzeInspo;
 // 체형
@@ -5484,7 +5587,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.36';
+const APP_VER = '2.37';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
@@ -5507,6 +5610,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
     state.logs = await dbAll('logs');
     state.outfits = await dbAll('outfits');
     await ensureBasics();
+    await loadLiked();   // v2.37
   } catch (e) { toast('저장소를 열지 못했어요'); }
   renderAll();
   // 오래 보관하도록 브라우저에 요청 (지원하는 경우에만)
