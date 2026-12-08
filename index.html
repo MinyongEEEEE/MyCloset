@@ -361,6 +361,8 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 .note-it button{flex:none;width:26px;height:26px;border-radius:50%;border:0;background:var(--card);color:var(--sub);font-size:13px}
 .toast{position:fixed;left:50%;bottom:calc(150px + var(--bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
 .toast.on{opacity:1}
+.wornh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wornh .mini-btn{flex:none}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
 </style>
 </head>
@@ -530,7 +532,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.31</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.32</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -3342,7 +3344,7 @@ function renderWorn(lg) {
   const c = wornCombo(lg); c.ce = ceOf(c);
   const why = (lg.why || []).filter(r => !r.startsWith('색 조합'));
   box.innerHTML =
-    '<h2 class="ttl">' + dayW + '의 착장</h2>' +
+    '<div class="wornh"><h2 class="ttl">' + dayW + '의 착장</h2><button class="mini-btn" id="updImportW">업데이트 가져오기</button></div>' +   // v2.32 착장 정한 날에도 바로 (사용자: 버튼을 못 찾았어)
     boardView(c, true) +
     '<div class="chips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<span class="chip-static">' + (i === c.mid ? '코트 안: ' : '') + (i === c.u ? '속: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</span>').join('') +
       ((sk => sk ? '<span class="chip-static"><i class="sockdot" style="background:' + sockHex(sk.color) + '"></i>' + esc(sk.color) + ' 양말</span>' : '')(sockOf(c))) + '</div>' +
@@ -3350,6 +3352,7 @@ function renderWorn(lg) {
     (why.length ? '<ul class="why">' + why.slice(0, 3).map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' : '') +
     '<div class="row"><button class="btn" id="wornEdit">고쳐 입기</button><button class="btn" id="showAlt">다른 코디</button></div>';
   $('showAlt').onclick = () => { state.showAlt = true; renderOutfit(); };
+  $('updImportW').onclick = () => $('updFile').click();
   $('wornEdit').onclick = () => openBuilder({ ...(lg.combo || obIds(c)), id: uid(), name: '', at: Date.now() }, true);
 }
 
@@ -5393,7 +5396,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.31';
+const APP_VER = '2.32';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
