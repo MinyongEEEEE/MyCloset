@@ -532,7 +532,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.32</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.33</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -753,7 +753,7 @@ function layerAllowed(t, inn) {
   if (KNIT_TOPS.includes(t.sub) && LAYER_OPEN.includes(inn.sub)) return true;
   if (t.sub === '맨투맨' && LAYER_OPEN.includes(inn.sub)) return true;
   if (KNIT_TOPS.includes(t.sub) && inn.sub === '반팔티' && !colorOf(inn.color)[2]) return true;
-  if (t.sub === '얇은 니트' && inn.sub === '얇은 니트' && inn.color !== t.color && !isTurtle(inn)) return true;
+  // v2.33 니트 안에 니트(터틀넥 빼고)는 아예 X (사용자 12-08: 긴팔티 + 버건디 니트 + 베이지 브이넥 니트 "이게 맞다고 생각해?")
   if (KNIT_TOPS.includes(t.sub) && !isTurtle(t) && !HIGH_NECK.test(t.memo || '') && isTurtle(inn) && inn.color !== t.color) return true;   // v2.24 크루·브이넥 니트 안에 얇은 터틀넥 (영상 3:01 플럼 니트 + 그레이 터틀넥)
   if (LAYER_OPEN.includes(t.sub) && LAYER_TEE.includes(inn.sub)) return true;
   if (t.sub === '긴팔티' && inn.sub === '반팔티' && inn.color !== t.color && !busy(t) && !busy(inn)) return true;   // 긴팔티 밑단·소매로 반팔티 색 (v2.5) — v2.12: 그래픽·로고 티는 제외 (사용자: 별로)
@@ -1643,6 +1643,10 @@ function colorEval(list) {
     if (!upCool && !loWarm) { score -= good ? 11 : 6; split = true; notes = notes.filter(n => !/정리해 둔/.test(n)); notes.unshift('위는 따뜻한 ' + upWarm[0].color + ' 톤인데 아래 ' + josa(washOf(loCoolS), '은', '는') + ' 차가운 톤이라 둘로 나뉘어 보여요. 신발을 브라운으로 하거나 상의를 그레이, 네이비 쪽으로 가면 이어져요'); }
     else { score += 2; notes.push(josa(loWarm ? shortName(loWarm) : UP.find(i => COOL_C.includes(i.color)).color, '이', '가') + ' 위아래 톤을 이어 줘요'); }
   }
+  // v2.33 (사용자 12-08: 베이지 니트 + 보라빛 버건디 니트) 사진 색이 보라 쪽 와인색(색상 290~350)이면 베이지·아이보리·크림과 짝 감점
+  const plum = its.find(i => ['버건디', '퍼플', '와인'].includes(i.color) && !isPatterned(i) && (h => h != null && h >= 290 && h <= 350)(realOk(i)?.h) && realOk(i).s > 15);
+  const warmLight = plum && its.find(i => i !== plum && ['베이지', '아이보리', '크림'].includes(i.color) && !['shoes', 'bag', 'acc'].includes(i.cat));
+  if (plum && warmLight) { score -= 10; split = true; notes = notes.filter(n => !/정리해 둔/.test(n)); notes.unshift(josa(warmLight.color, '이랑', '랑') + ' 보라빛 ' + josa(plum.color, '은', '는') + ' 서로 탁해 보여요. 이 ' + plum.color + '엔 그레이, 차콜, 네이비가 잘 붙어요'); }
   // v2.30 (고를 것: "데님 워싱을 색으로") 중청·연청은 파란색 → 다른 포인트 색이 있으면 색이 두 군데
   const washed = its.find(i => i.cat === 'bottom' && ['중청', '연청'].includes(washOf(i)));
   if (washed && pts.length === 1 && hueDiff(hsl(colorOf(pts[0])[1]).h, 215) > 60 && its.filter(i => i.color === pts[0]).some(i => !['shoes', 'bag', 'acc'].includes(i.cat))) { score -= 4; notes.push(pts[0] + ' 포인트에 ' + washOf(washed) + ' 데님까지 색이 두 군데라 살짝 분산돼요'); }
@@ -4928,7 +4932,7 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.31';
+const ALGO_VER = '2.33';
 function planFor(force, avoid = []) {
   const date = todayStr(state.day), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
   const plans = ls.get('plans', {});
@@ -5396,7 +5400,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.32';
+const APP_VER = '2.33';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
