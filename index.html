@@ -1463,16 +1463,16 @@ function dayWeather() {
 }
 /* v2.39 출퇴근 시간 체감온도 (사용자: "기온 말고 풍속도", "저녁에 추웠어 바람이 많이 불어서")
    기상청 겨울 체감온도 식(기온 10℃ 이하, 풍속 4.8km/h 이상) = 13.12 + 0.6215T - 11.37V^0.16 + 0.3965V^0.16·T
-   출근·퇴근 시각(기본 8시, 19시)과 그다음 한 시간을 보고, 두 때 중 추운 쪽 70% + 덜 추운 쪽 30% */
+   출근 7시 반(7~8시)·퇴근 17시 이후(17~19시) 시간대를 보고(사용자), 두 때 중 추운 쪽 70% + 덜 추운 쪽 30% */
 const windChill = (T, V) => T <= 10 && V >= 4.8 ? 13.12 + .6215 * T - 11.37 * V ** .16 + .3965 * V ** .16 * T : T;
 function commuteFeel(w, day) {
   const h = w?.hourly; if (!h?.time || !day) return {};
-  const hrs = ls.get('commute', [8, 19]), at = t => h.time.indexOf(day + 'T' + String(t).padStart(2, '0') + ':00');
-  const win = hrs.map(t => [at(t), at(t + 1)].filter(k => k >= 0 && h.temperature_2m[k] != null).map(k => ({ wc: windChill(h.temperature_2m[k], h.wind_speed_10m?.[k] ?? 0), v: h.wind_speed_10m?.[k] ?? 0, t: h.temperature_2m[k] })));
+  const hrs = ls.get('commute2', [[7, 8], [17, 18, 19]]), at = t => h.time.indexOf(day + 'T' + String(t).padStart(2, '0') + ':00');
+  const win = hrs.map(ts => ts.map(at).filter(k => k >= 0 && h.temperature_2m[k] != null).map(k => ({ wc: windChill(h.temperature_2m[k], h.wind_speed_10m?.[k] ?? 0), v: h.wind_speed_10m?.[k] ?? 0, t: h.temperature_2m[k] })));
   if (win.some(x => !x.length)) return {};
   const m = win.map(x => ({ wc: x.reduce((a, y) => a + y.wc, 0) / x.length, v: Math.max(...x.map(y => y.v)), t: x.reduce((a, y) => a + y.t, 0) / x.length }));
   const lo = Math.min(...m.map(x => x.wc)), hi = Math.max(...m.map(x => x.wc));
-  return { cf: Math.round(lo * .7 + hi * .3), cwind: Math.round(Math.max(...m.map(x => x.v))), cAt: m.map((x, k) => ({ h: hrs[k], wc: Math.round(x.wc), t: Math.round(x.t), v: Math.round(x.v) })) };
+  return { cf: Math.round(lo * .7 + hi * .3), cwind: Math.round(Math.max(...m.map(x => x.v))), cAt: m.map((x, k) => ({ h: hrs[k][0], wc: Math.round(x.wc), t: Math.round(x.t), v: Math.round(x.v) })) };
 }
 // 하루 날씨에서 추천용 값 계산: 기준 온도, 체감(바람), 비·눈·강풍·자외선 여부
 function withDerived(w) {
