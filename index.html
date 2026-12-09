@@ -538,7 +538,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.38</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.39</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1432,6 +1432,7 @@ async function loadWeather(force = false) {
   const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + pos.lat + '&longitude=' + pos.lon +
     '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m' +
     '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,wind_speed_10m_max,precipitation_sum,snowfall_sum,uv_index_max' +
+    '&hourly=temperature_2m,wind_speed_10m' +   // v2.39 출퇴근 시간 체감온도용
     '&timezone=auto&forecast_days=2';
   const res = await fetch(url);
   if (!res.ok) throw new Error('날씨 서버 응답 오류');
@@ -1458,7 +1459,20 @@ function dayWeather() {
   const code = w.daily.weather_code[i];
   const d = w.daily;
   return withDerived({ max: Math.round(max), min: Math.round(min), rain, code, now: i === 0 ? Math.round(w.current.temperature_2m) : null,
-    wind: d.wind_speed_10m_max?.[i] ?? 0, psum: d.precipitation_sum?.[i] ?? 0, snowSum: d.snowfall_sum?.[i] ?? 0, uv: d.uv_index_max?.[i] ?? 0 });
+    wind: d.wind_speed_10m_max?.[i] ?? 0, psum: d.precipitation_sum?.[i] ?? 0, snowSum: d.snowfall_sum?.[i] ?? 0, uv: d.uv_index_max?.[i] ?? 0, ...commuteFeel(w, d.time?.[i]) });
+}
+/* v2.39 출퇴근 시간 체감온도 (사용자: "기온 말고 풍속도", "저녁에 추웠어 바람이 많이 불어서")
+   기상청 겨울 체감온도 식(기온 10℃ 이하, 풍속 4.8km/h 이상) = 13.12 + 0.6215T - 11.37V^0.16 + 0.3965V^0.16·T
+   출근·퇴근 시각(기본 8시, 19시)과 그다음 한 시간을 보고, 두 때 중 추운 쪽 70% + 덜 추운 쪽 30% */
+const windChill = (T, V) => T <= 10 && V >= 4.8 ? 13.12 + .6215 * T - 11.37 * V ** .16 + .3965 * V ** .16 * T : T;
+function commuteFeel(w, day) {
+  const h = w?.hourly; if (!h?.time || !day) return {};
+  const hrs = ls.get('commute', [8, 19]), at = t => h.time.indexOf(day + 'T' + String(t).padStart(2, '0') + ':00');
+  const win = hrs.map(t => [at(t), at(t + 1)].filter(k => k >= 0 && h.temperature_2m[k] != null).map(k => ({ wc: windChill(h.temperature_2m[k], h.wind_speed_10m?.[k] ?? 0), v: h.wind_speed_10m?.[k] ?? 0, t: h.temperature_2m[k] })));
+  if (win.some(x => !x.length)) return {};
+  const m = win.map(x => ({ wc: x.reduce((a, y) => a + y.wc, 0) / x.length, v: Math.max(...x.map(y => y.v)), t: x.reduce((a, y) => a + y.t, 0) / x.length }));
+  const lo = Math.min(...m.map(x => x.wc)), hi = Math.max(...m.map(x => x.wc));
+  return { cf: Math.round(lo * .7 + hi * .3), cwind: Math.round(Math.max(...m.map(x => x.v))), cAt: m.map((x, k) => ({ h: hrs[k], wc: Math.round(x.wc), t: Math.round(x.t), v: Math.round(x.v) })) };
 }
 // 하루 날씨에서 추천용 값 계산: 기준 온도, 체감(바람), 비·눈·강풍·자외선 여부
 function withDerived(w) {
@@ -1467,7 +1481,8 @@ function withDerived(w) {
   const windAdj = (w.wind || 0) >= 45 ? -2 : windy ? -1 : 0;        // 바람이 세면 체감 1~2℃ 낮게
   const snow = (w.code >= 71 && w.code <= 77) || w.code === 85 || w.code === 86 || (w.snowSum || 0) > 0;
   const rainy = !snow && ((w.rain || 0) >= 50 || (w.psum || 0) >= 1);
-  return { ...w, base, feel: base + windAdj, windAdj, windy, snow, rainy, gap: Math.round(w.max - w.min), uvHigh: (w.uv || 0) >= 7 };
+  const feel = w.cf != null ? Math.min(w.cf, base + windAdj) : base + windAdj;   // v2.39 출퇴근 체감이 있으면 그걸로 (평균보다 따뜻하게 잡진 않음)
+  return { ...w, base, feel, windAdj: feel - base, windy: windy || (w.cwind || 0) >= 20, snow, rainy, gap: Math.round(w.max - w.min), uvHigh: (w.uv || 0) >= 7 };
 }
 
 /* =========================================================
@@ -3150,7 +3165,8 @@ function reasons(c) {
   const warmOk = dist(layeredWarmth(c.t, c.in), band.top) === 0 && dist(c.b.warmth, band.bottom) === 0;
   if (!warmOk) out.push('딱 맞는 두께의 옷이 부족해서 가장 가까운 걸 골랐어요');   // v2.28 맞을 땐 당연한 말이라 뺌
   out.push(...weatherReason(c, wd));
-  if (wd.windAdj) out.push('바람 때문에 체감 ' + wd.windAdj + '℃로 보고 골랐어요');
+  if (wd.cf != null && wd.feel <= wd.base - 2) out.push('출퇴근 시간 바람까지 보면 체감 ' + wd.feel + '℃라서 거기에 맞췄어요');   // v2.39
+  else if (wd.windAdj) out.push('바람 때문에 체감 ' + wd.windAdj + '℃로 보고 골랐어요');
   if (L.bias) out.push('지난 피드백(' + (L.bias > 0 ? '더웠어요' : '추웠어요') + ')을 반영해 ' + Math.abs(L.bias) + '℃ ' + (L.bias > 0 ? '덜 따뜻하게' : '더 따뜻하게') + ' 골랐어요');
   if (L.goodPairs.has(c.t.id + '|' + c.b.id)) out.push('전에 좋았다고 한 상하의 조합이에요');
   const tr = tasteReason(c); if (tr) out.push(tr);
@@ -3198,17 +3214,19 @@ function renderWeather() {
   const wd = dayWeather(), card = $('wxCard');
   $('place').textContent = state.place || '';
   if (!wd) { card.innerHTML = '<div class="muted">날씨를 불러오지 못했어요.</div><button class="btn" id="wxRetry" style="margin-top:10px">다시 시도</button>'; $('wxRetry').onclick = () => refresh(true); return; }
-  const band = bandFor(wd.base);
+  const band = bandFor(wd.feel);   // v2.39 추천과 같은 체감 기준
   const tags = [];
   if (wd.rainy) tags.push('<span class="tag warn">비 올 확률 ' + wd.rain + '%, 우산 챙기기</span>');
   if (wd.gap >= 10) tags.push('<span class="tag warn">일교차 ' + wd.gap + '℃</span>');
-  if (wd.windy) tags.push('<span class="tag warn">바람 강함 · 최대 ' + Math.round(wd.wind) + 'km/h, 체감 ' + wd.windAdj + '℃</span>');
+  if (wd.cAt && wd.feel <= wd.base - 2) tags.push('<span class="tag warn">' + wd.cAt.map(x => (x.h < 12 ? '출근' : '퇴근') + ' 체감 ' + x.wc + '℃').join(', ') + (wd.cwind >= 15 ? ' · 바람 ' + wd.cwind + 'km/h' : '') + '</span>');   // v2.39
+  else if (wd.windy) tags.push('<span class="tag warn">바람 강함 · 최대 ' + Math.round(wd.wind) + 'km/h, 체감 ' + wd.windAdj + '℃</span>');
   if (wd.snow) tags.push('<span class="tag warn">눈 예보</span>');
   if (wd.uvHigh) tags.push('<span class="tag warn">자외선 강함 (UV ' + Math.round(wd.uv) + ')</span>');
   const alert = wd.snow ? ' · 눈' : wd.rainy ? ' · 우산' : '';
+  const feelTxt = wd.feel <= wd.base - 2 ? ' · 체감 ' + wd.feel + '°' : '';   // v2.39
   card.innerHTML =
     '<button class="wxs" id="wxToggle" aria-expanded="' + !!state.wxOpen + '"><span class="big">' + (wd.now ?? wd.base) + '°</span>' +
-    '<span class="mid"><span class="cond" style="display:block">' + wxText(wd.code) + alert + '</span>' +
+    '<span class="mid"><span class="cond" style="display:block">' + wxText(wd.code) + feelTxt + alert + '</span>' +
     '<span class="muted small">' + wd.min + '° / ' + wd.max + '° · ' + band.label + '</span></span><span class="chev">' + (state.wxOpen ? '접기' : '자세히') + '</span></button>' +
     (state.wxOpen ? '<div class="band-tip">' + band.tip + ' · 강수확률 ' + wd.rain + '%</div>' + (tags.length ? '<div class="tips">' + tags.join('') + '</div>' : '') : '');
   $('wxToggle').onclick = () => { state.wxOpen = !state.wxOpen; renderWeather(); };
@@ -5125,7 +5143,8 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.33';   // v2.35는 '별로예요'가 쌓였을 때만 점수가 바뀌어서 그대로 (내일 계획 유지)
+const ALGO_VER = '2.39';   // v2.39 출퇴근 체감온도로 기준이 바뀌어서 계획 다시 계산
+// const ALGO_VER_OLD = '2.33';   // v2.35는 '별로예요'가 쌓였을 때만 점수가 바뀌어서 그대로 (내일 계획 유지)
 function planFor(force, avoid = []) {
   const date = todayStr(state.day), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
   const plans = ls.get('plans', {});
@@ -5594,7 +5613,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.38';
+const APP_VER = '2.39';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
