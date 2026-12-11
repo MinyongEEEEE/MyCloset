@@ -248,6 +248,7 @@ input[type=number]{width:100%;min-height:46px;border-radius:12px;border:1px soli
 .lkrow img{width:40px;height:52px;object-fit:cover;border-radius:8px;flex:none}
 .lkrow span{font-size:13px;display:flex;flex-direction:column}
 .lkrow small{color:var(--sub);font-size:12px}
+.buyc .bn .bu{display:block;font-size:11px;font-weight:600;opacity:.9;margin-top:2px}
 .panel{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + var(--bottom))}
 .panel h2{font-size:20px}
 .photo-pick{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:4/3;border:2px dashed var(--line);border-radius:18px;background:var(--card);overflow:hidden;color:var(--sub);padding:0}
@@ -538,7 +539,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.40</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.41</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -3078,7 +3079,7 @@ function wishList() {
   if (!hasAcc('비니') && cold) acc.push(['비니', '차콜', '캐주얼 날 마무리. 무채색이면 어디에나']);
   if (!hasAcc('시계') && (inspoProfile()?.point?.where || []).includes('소품')) acc.push(['시계', '실버', '추구미가 소품으로 포인트를 줘요. 작은 금속 포인트']);
   if (!own.some(i => i.cat === 'bag')) acc.push(['크로스백', '블랙', '가방이 아직 없어요. 블랙 크로스백이 가장 무난해요']);
-  return { pick, acc: acc.slice(0, 3), small: own.filter(i => ['top', 'bottom'].includes(i.cat)).length < 10 };
+  return { pick, res, acc: acc.slice(0, 3), small: own.filter(i => ['top', 'bottom'].includes(i.cat)).length < 10 };
 }
 function wishReason(r) {
   if (r.inspo) return '추구미 · ' + r.inspo;
@@ -4740,6 +4741,7 @@ function shopAskText(pr) {
    - 미리보기: 큰 사진 + 다른 후보 사진 + 부탁 문장(고칠 수 있음) → 공유(사진 + 문장, 문장은 클립보드에도) / 복사 */
 const BUY_SYN = { 울코트: ['코트'], 트렌치코트: ['코트'], 플리스: ['플리스'], 백팩: ['백팩'], 가디건: ['가디건', '집업 니트'], 터틀넥: ['터틀넥'], 슬랙스: ['슬랙스', '트라우저'], 부츠: ['부츠'], 목도리: ['머플러', '목도리'], 숏패딩: ['패딩'], 셔츠: ['셔츠'], 코듀로이: ['코듀로이'] };
 const buyName = m => m.name || [m.color, m.sub].filter(Boolean).join(' ');
+const buyStat = m => m.alt ? m.alt + '랑 같은 사진이에요' : [m.unlock?.length ? '사진 ' + m.unlock.length + '장 더' + (m.unlock.some(r => r.liked) ? ' (♥ ' + m.unlock.filter(r => r.liked).length + ')' : '') : '', m.nParts ? '내 옷 ' + m.nParts + '벌' : ''].filter(Boolean).join(', ') || (m.src === 'closet' ? '옷장 분석' : '추구미');
 const buyPos = m => m.cat === 'shoes' || m.sub === '양말' ? 'center 92%' : m.cat === 'bottom' ? 'center 72%' : 'center 22%';   // 카드에서 그 아이템이 보이게
 function buyPhotos(m, imgs) {
   const kws = (m.match && m.match.length ? m.match : BUY_SYN[m.sub] || [m.sub]).filter(Boolean), col = m.color || '';
@@ -4757,23 +4759,64 @@ function buyPhotos(m, imgs) {
 const BUY_SHOW = 6;
 const buyKey = m => m.cat + '|' + buyName(m);
 const buyState = () => ({ skip: {}, bought: {}, ...ls.get('buy', {}) });
+/* v2.41 '사면 좋을 옷'(옷장 분석)과 '사야 할 아이템'(추구미)을 한 목록으로 (사용자: "연관지어 줄 수 있니?", "아예 탭 자체가 같은 탭이면 좋겠어")
+   고른 것: 한 목록 / 순서는 '이걸 사면 새로 따라 할 수 있는 추구미 사진 수'(♥는 2장으로) / 카드에 숫자, 누르면 그 사진들
+   따라 할 수 있다 = 사진의 위쪽 조각(겉옷·상의)이 종류·색(무늬 조각은 무늬까지) 맞는 옷으로 다 채워지고, 색이 적힌 바지도 있음 (날씨는 안 봄) */
+function lookCover(r, pool) {
+  const tp = r.parts.filter(p => !LK_LOW[p.kind] && p.kind !== 'tie'); if (!tp.length || tp.length > 3) return false;
+  const used = new Set();
+  for (const p of tp) { const it = pool.find(i => !used.has(i) && i.cat !== 'bottom' && lkKinds(i).includes(p.kind) && (!p.col || lkCol(p.col, i.color)) && (!LK_PAT.test(p.txt) || isPatterned(i))); if (!it) return false; used.add(it); }
+  for (const p of r.parts) if ((p.kind === 'pants' || p.kind === 'denim') && p.col && !pool.some(i => i.cat === 'bottom' && lkKinds(i).includes(p.kind) && (lkCol(p.col, i.color) || bottomKeys(i).some(q => lkCol(p.col, q))))) return false;
+  return true;
+}
+function buyItem(m) {   // 후보를 옷처럼 (종류 이름은 옷장 목록의 세부 종류로)
+  const subs = SUBS[m.cat] || [], sub = (subs.find(x => x[0] === m.sub) || subs.find(x => (m.sub || '').includes(x[0]) || x[0].includes(m.sub || '-')) || [m.sub, 2]);
+  const nm = (m.name || '') + ' ' + (m.sub || '');
+  return { id: 'buy-' + buyKey(m), cat: m.cat, sub: sub[0], color: COLORS.find(x => x[0] === m.color || (m.color && m.color.includes(x[0])))?.[0] || m.color || '블랙', memo: nm, warmth: sub[1] || 2, fit: 'regular', styles: [], wish: true,
+    pattern: /체크|깅엄|하운드투스/.test(nm) ? '체크' : /스트라이프/.test(nm) ? '스트라이프' : /아가일|노르딕|페어아일|헤링본|스페이스다이/.test(nm) ? '기타 무늬' : '무지' };
+}
+function buyUnlock(cand) {
+  const looks = state.looks || [], own = owned(), base = new Set(looks.filter(r => lookCover(r, own)).map(r => r.id));
+  for (const m of cand) {
+    const c = buyItem(m), pool = [...own, c];
+    m.unlock = ['acc', 'bag'].includes(m.cat) ? [] : looks.filter(r => !base.has(r.id) && lookCover(r, pool)).sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0));
+    m.uv = m.unlock.reduce((v, r) => v + (r.liked ? 2 : 1), 0);
+    m.nParts = ['top', 'bottom', 'outer'].includes(m.cat) ? partnersOf(c, own).length : 0;
+  }
+  return base.size;
+}
 function buyQueue(pr) {
   const st = buyState(), seen = new Set(), cand = [];
   // v2.28 추구미 목록끼리는 종류·색이 같아도 따로 (블랙 숏 피코트 ≠ 블랙 발마칸 롱코트), 옷장 분석 후보만 종류·색이 겹치면 뺌
   const push = (m, fromCloset) => { const k = buyKey(m), k2 = m.cat + '|' + m.sub + '|' + m.color; if (seen.has(k) || (fromCloset && seen.has(k2)) || st.bought[k]) return; seen.add(k); seen.add(k2); cand.push(m); };
   (pr.missing || []).forEach(m => push(m, false));
-  try { for (const r of wishList().pick) push({ cat: r.c.cat, sub: r.c.sub, color: r.c.color, name: r.c.color + ' ' + r.c.sub, why: r.inspo || wishReason(r).replace(/ · /g, ', '), find: r.c.color + ' ' + r.c.sub, src: 'closet' }, true); } catch {}
-  const fresh = cand.filter(m => !st.skip[buyKey(m)]), later = cand.filter(m => st.skip[buyKey(m)]).sort((a, b) => st.skip[buyKey(a)] - st.skip[buyKey(b)]);
+  let wl = null; try { wl = wishList(); } catch {}
+  const toM = r => ({ cat: r.c.cat, sub: r.c.sub, color: r.c.color, name: r.c.color + ' ' + r.c.sub, why: r.inspo || wishReason(r).replace(/ · /g, ', '), find: r.c.color + ' ' + r.c.sub, src: 'closet' });
+  const picked = new Set((wl?.pick || []).map(r => r.c.id));
+  for (const r of wl?.pick || []) if (!r.inspo) push(toM(r), true);
+  const extra = []; for (const r of wl?.res || []) if (!r.inspo && !picked.has(r.c.id)) extra.push(toM(r));
+  const n0 = cand.length; extra.forEach(m => push(m, true));
+  state.buyBase = buyUnlock(cand);
+  // 옷장 분석에서 더 본 후보는 추구미 사진을 새로 열어 줄 때만 남김
+  const keep = cand.filter((m, j) => j < n0 || m.uv > 0);
+  keep.sort((a, b) => b.uv - a.uv || (a.src === 'closet') - (b.src === 'closet') || b.nParts - a.nParts);
+  // 같은 종류·색이라 같은 사진을 열어 주는 후보(블랙 벨티드 코트 / 블랙 숏 피코트)는 하나만 앞에, 나머지는 뒤로
+  const head = [], alts = [];
+  for (const m of keep) { const c = buyItem(m); m.grp = m.cat + '|' + (lkKinds(c)[0] || c.sub) + '|' + c.color;
+    const g = m.uv && head.find(h => h.grp === m.grp && m.unlock.every(r => h.unlock.includes(r)));
+    if (g) { m.alt = buyName(g); alts.push(m); } else head.push(m); }
+  keep.splice(0, keep.length, ...head, ...alts);
+  const fresh = keep.filter(m => !st.skip[buyKey(m)]), later = keep.filter(m => st.skip[buyKey(m)]).sort((a, b) => st.skip[buyKey(a)] - st.skip[buyKey(b)]);
   const all = [...fresh, ...later];
   return { list: all.slice(0, BUY_SHOW), rest: all.slice(BUY_SHOW), skipped: later.length };
 }
 function buyGridHtml(pr, imgs) {
-  const q = buyQueue(pr); state.buyQ = q; state.buyList = q.list; state.buyPics = q.list.map(m => buyPhotos(m, imgs));
+  const q = buyQueue(pr); state.buyQ = q; state.buyList = q.list; state.buyPics = q.list.map(m => { const own = buyPhotos(m, imgs).slice(0, 2); return [...own, ...(m.unlock || []).filter(r => !own.some(o => o.id === r.id))].slice(0, 8); });   // 카드는 그 옷이 나온 사진, 미리보기엔 새로 따라 할 수 있는 사진까지
   if (!q.list.length) return '<div class="small muted">사야 할 아이템을 다 정리했어요</div>';
   return '<div class="buyg">' + q.list.map((m, k) => { const ph = state.buyPics[k];
     return '<div class="buyc" role="button" tabindex="0" data-k="' + k + '">' + (ph.length ? '<img src="' + ph[0].photo + '" alt="" loading="lazy" style="object-position:' + buyPos(m) + '">' : '<i class="sw0" style="background:' + colorOf(m.color)[1] + '"></i>') +
       '<button class="bskip" data-act="skip" aria-label="나중에">✕</button><button class="bgot" data-act="buy">샀어요</button>' +
-      '<span class="bn"><span class="bc">' + esc(CATS[m.cat] || '') + (ph.length > 1 ? ' · 사진 ' + ph.length : '') + (m.src === 'closet' ? ' · 옷장 분석' : '') + '</span>' + esc(buyName(m)) + '</span></div>'; }).join('') + '</div>' +
+      '<span class="bn"><span class="bc">' + esc(CATS[m.cat] || '') + '</span>' + esc(buyName(m)) + '<span class="bu">' + esc(buyStat(m)) + '</span></span></div>'; }).join('') + '</div>' +
     (q.rest.length || q.skipped ? '<div class="row" style="margin-top:6px;align-items:center"><span class="small muted" style="flex:1">다음 후보 ' + q.rest.length + '개' + (q.skipped ? ', 미룬 것 ' + q.skipped + '개' : '') + '</span>' + (q.skipped ? '<button class="mini-btn" id="buyReset" style="flex:none">미룬 것 다시 앞으로</button>' : '') + '</div>' : '');
 }
 function buyClick(pr, e) {
@@ -4830,6 +4873,7 @@ function openBuy(pr, k) {
     $('buyBody').innerHTML = (ph ? '<img class="buyimg" src="' + ph.photo + '" alt="" style="object-position:' + buyPos(m) + '">' : '<div class="buyimg" style="background:' + colorOf(m.color)[1] + '"></div>') +
       (pics.length > 1 ? '<div class="buythumbs">' + pics.map((p, j) => '<button data-j="' + j + '" class="' + (j === cur ? 'on' : '') + '"><img src="' + p.photo + '" alt=""></button>').join('') + '</div>' : '') +
       (ph?.note ? '<div class="small muted">' + esc(ph.note) + (ph.src && /\d+:\d+$/.test(ph.src) ? ' (' + esc(ph.src.replace(/^.*\s(\d+:\d+)$/, '$1')) + ')' : '') + '</div>' : '') +
+      (m.unlock?.length || m.nParts ? '<div class="small" style="font-weight:600">' + esc([m.unlock?.length ? '이걸 사면 추구미 사진 ' + m.unlock.length + '장을 더 따라 할 수 있어요' + (m.unlock.some(r => r.liked) ? ' (♥ ' + m.unlock.filter(r => r.liked).length + '장)' : '') : '', m.nParts ? '내 옷 ' + m.nParts + '벌과 어울려요' : ''].filter(Boolean).join('. ')) + '</div>' : '') +
       (m.why ? '<div class="small">' + esc(m.why) + '</div>' : '') +
       '<div class="row">' + (navigator.share ? '<button class="btn pri" id="buyShare">피클로 공유</button>' : '') + '<button class="btn' + (navigator.share ? '' : ' pri') + '" id="buyCopy">문장 복사</button><button class="btn" id="buyGot" style="flex:none">샀어요</button></div>' +
       '<textarea id="buyText" rows="6" style="font-size:13px;line-height:1.5"></textarea>' +
@@ -4884,12 +4928,12 @@ async function renderInspo() {
     ((pr.pairs || []).length ? '<div class="sec">색 조합</div><div class="tips">' + pr.pairs.map(x => '<span class="tag">' + esc(x.upper + ' × ' + x.lower) + '</span>').join('') + '</div>' : '') +
     (!pr.layering ? '<div class="small muted" style="margin-top:8px">다시 분석하면 레이어드·포인트 방식까지 읽어요</div>' : '') +
     (pr.tips.length ? '<div class="sec">이 느낌을 내려면</div><ul>' + pr.tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
-    (pr.missing.length ? '<div class="sec">사야 할 아이템</div>' + buyGridHtml(pr, imgs) +
-      '<div class="small muted" style="margin-top:6px">사진을 누르면 비슷한 옷을 찾아 달라고 피클로 보낼 수 있어요</div>' +
+    ('<div class="sec" id="buySec">사야 할 아이템</div><div class="small muted" style="margin:-2px 0 8px">옷장 분석이랑 합친 목록이에요. 사면 따라 할 수 있는 추구미 사진이 많이 늘어나는 순서예요</div>' + buyGridHtml(pr, imgs) +
+      '<div class="small muted" style="margin-top:6px">누르면 그 옷으로 따라 할 수 있게 되는 사진을 보고, 비슷한 옷을 피클로 찾아 달라고 보낼 수 있어요</div>' +
       '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
       '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
       '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
-      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div>' : '') +
+      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div>') +
     '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>';
   if (pr) {
     const bg = $('inspoResult').querySelector('.buyg'); if (bg) bg.onclick = e => buyClick(pr, e);
@@ -5392,7 +5436,11 @@ $('sitSeg').innerHTML = SITS.map(s => '<button data-s="' + s + '">' + s + '</but
 $('sitSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.sit = state.sit === b.dataset.s ? '' : b.dataset.s; $('sitSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.s === state.sit)); recompute(); };
 // 옷장
 $('buyBtn').onclick = () => { openSheet(null); state.trial = true; $('sheetTitle').textContent = '살까 말까 · 사려는 옷'; $('saveBtn').textContent = '매칭해 보기'; $('delBtn').style.display = 'none'; };
-$('wishBtn').onclick = openWish;
+$('wishBtn').onclick = async () => {   // v2.41 한 목록은 추구미 탭에
+  if (!inspoProfile()) { openWish(); return; }
+  document.querySelector('.tab[data-page="p-inspo"]').click(); await renderInspo();
+  setTimeout(() => $('buySec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+};
 $('matchClose').onclick = () => $('matchSheet').classList.remove('on');
 $('wishClose').onclick = () => $('wishSheet').classList.remove('on');
 $('buyClose').onclick = () => $('buySheet').classList.remove('on');
@@ -5738,7 +5786,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.40';
+const APP_VER = '2.41';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
