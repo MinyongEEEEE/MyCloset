@@ -2276,7 +2276,7 @@ function openLiked(id, c) {
    → 옷 하나하나 점수를 쌓는 대신 추구미 사진 한 장을 골라, 조각마다 내 옷장에서 종류·색이 같은 옷을 찾아 그대로 조립
    → 날씨·금지 규칙은 comboScore가 그대로 검사, 닮은 정도는 likedMatch와 같은 기준(맨 겉 종류·색 + 겹치는 방식)으로 0~1
    3안 중 2안은 서로 다른 사진의 재현, 1안은 기존 방식 */
-const LOOK_TOL = 7;   // 재현안은 기존 1등보다 점수가 이만큼 나빠도 됨 (날씨·규칙 감점이 크면 자연히 빠짐)
+const LOOK_TOL = 7, LK_PAT = /아가일|노르딕|페어아일|체크|깅엄|스트라이프|하운드투스|헤링본|스페이스다이/;   // 재현안은 기존 1등보다 점수가 이만큼 나빠도 됨 (날씨·규칙 감점이 크면 자연히 빠짐)
 function lookMatch(c, r) {
   if (!c?.t || !r?.parts?.length) return null;
   const tp = r.parts.filter(p => !LK_LOW[p.kind] && p.kind !== 'tie'), low = r.parts.filter(p => LK_LOW[p.kind]); if (!tp.length) return null;
@@ -2285,12 +2285,12 @@ function lookMatch(c, r) {
   const outs = [c.o, c.mid].filter(Boolean).filter((it, j) => !(j === 0 && !heavyIn && lkKinds(it).some(k => LK_HEAVY.includes(k))));
   const upper = [...outs, c.t, c.in].filter(Boolean).map(i => ({ i, k: lkKinds(i) }));
   const colOk = (p, it) => !!p.col && (lkCol(p.col, it.color) || (it.cat === 'bottom' && bottomKeys(it).some(q => lkCol(p.col, q))));
-  const top0 = upper[0]; if (!top0 || !top0.k.includes(head.kind)) return null;
+  const top0 = upper[0]; if (!top0 || !top0.k.includes(head.kind) || (LK_PAT.test(head.txt) && !isPatterned(top0.i))) return null;
   if (head.col && !colOk(head, top0.i)) return null;   // 맨 겉은 종류·색 둘 다
   let got = 3 + (head.col ? 2 : 0), max = got, cTop = head.col ? 1 : 0, info = head.col ? 1 : 0;
   const used = new Set([top0]), map = [[head, top0.i]];
   for (const p of tp) { if (p === head) continue;
-    const cand = upper.filter(x => !used.has(x) && x.k.includes(p.kind)); if (!cand.length) return null;   // 겹치는 방식이 달라요
+    const cand = upper.filter(x => !used.has(x) && x.k.includes(p.kind) && (!LK_PAT.test(p.txt) || isPatterned(x.i))); if (!cand.length) return null;   // 겹치는 방식이 달라요 (아가일·체크처럼 무늬가 핵심이면 무늬 있는 옷만)
     const hit = cand.find(x => colOk(p, x.i)) || cand[0];
     if (p.col && !colOk(p, hit.i)) return null;   // 색이 정해진 조각은 색까지 (레드오렌지 니트를 아이보리 니트로 바꾸면 그 사진이 아님)
     used.add(hit); map.push([p, hit.i]);
@@ -2311,7 +2311,7 @@ function recreate(r, x, botC, shoeOpts) {
   const head = tp.find(p => LK_OUTER.includes(p.kind)) || tp[0];
   const pool = [...x.outers, ...x.tops];
   const rank = i => (x.seen?.[i.id] || 0) * 1.5 + (x.recent?.[i.id] || 0) + (x.skipPen?.[i.id] || 0) + Math.random() * .8;
-  const candFor = (p, n, from = pool) => { const m = from.filter(i => lkKinds(i).includes(p.kind) || (p.kind === 'pants' && i.cat === 'bottom'));
+  const candFor = (p, n, from = pool) => { const m = from.filter(i => (lkKinds(i).includes(p.kind) || (p.kind === 'pants' && i.cat === 'bottom')) && (LK_LOW[p.kind] || !LK_PAT.test(p.txt) || isPatterned(i)));
     const c1 = p.col ? m.filter(i => lkCol(p.col, i.color) || (i.cat === 'bottom' && bottomKeys(i).some(q => lkCol(p.col, q)))) : [];
     const arr = c1.length || (p.col && !LK_LOW[p.kind]) ? c1 : m;   // 위쪽 조각은 색이 정해져 있으면 그 색만
     return arr.map(i => [i, rank(i)]).sort((a, b) => a[1] - b[1]).slice(0, n).map(z => z[0]); };
@@ -2560,7 +2560,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (avoid.includes(t.id)) score += 6;
   if (avoid.includes(b.id)) score += 2;
   if (x.recent) for (const it of [t, inn, b, o, mid, s]) if (it && x.recent[it.id]) score += Math.min(2.4, x.recent[it.id]);   // v2.28 어제·그제 추천 반복 줄이기
-  if (x.seen) for (const [it, w] of [[t, 3], [inn, 1.5], [mid, 1], [b, 2], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);   // v2.40 오늘 새로고침으로 넘긴 옷
+  if (x.seen) for (const [it, w] of [[t, 4], [inn, 2], [mid, 1], [b, 2.5], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);   // v2.40 오늘 새로고침으로 넘긴 옷
   if (x.skipPen) for (const it of [t, inn, mid, b]) if (it && x.skipPen[it.id]) score += x.skipPen[it.id];   // v2.40 2주 동안 자주 넘긴 옷
   score += Math.random() * 1.2;                            // 매번 살짝 다르게
   return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk };
@@ -2656,11 +2656,12 @@ function buildCombos(avoid = [], A = null) {
   let recs = [];
   if (!A && state.useInspo && state.looks?.length && combos.length) {
     const lim = combos[0].score + LOOK_TOL, cool = lookCool(), skipL = new Set(seenToday().looks);
-    for (const r of state.looks) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim) continue;
+    for (const r of state.looks) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
       c.lkey += (cool[r.id] || 0) - (r.liked ? 1.5 : 0); recs.push(c); }
-    recs.sort((p, q) => p.lkey - q.lkey);
+    recs.sort((p, q) => (p.score > lim) - (q.score > lim) || p.lkey - q.lkey);
     const rp = [];
-    for (const c of recs) { if (rp.length >= 2) break;
+    for (const c of recs) { if (rp.length >= 2) break; if (c.score > lim && rp.length) break;   // 한도 안이 우선, 넘는 건 하나도 없을 때 1안만
+      if (c.score > lim + 5) continue;
       if (rp.some(p => diffKey(p) === diffKey(c) || p.b === c.b || (c.in && p.in === c.in))) continue; rp.push(c); }
     if (rp.length) {
       const reg = picks.filter(p => rp.every(q => diffKey(q) !== diffKey(p) && !(p.in && q.in === p.in)));
