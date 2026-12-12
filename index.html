@@ -544,7 +544,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.47</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.48</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1590,6 +1590,7 @@ const accentNum = it => { const h = hslT(it); return !!h && !denimBot(it) && chr
 const CLASSIC = [['네이비', '베이지', '네이비·베이지 클래식'], ['네이비', '화이트', '네이비·화이트 깔끔 조합'], ['블랙', '화이트', '블랙·화이트 모노톤'],
   ['그레이', '네이비', '그레이·네이비 차분한 조합'], ['브라운', '베이지', '브라운·베이지 어스톤'], ['데님', '화이트', '데님·화이트 기본 조합'],
   ['카키', '베이지', '카키·베이지 밀리터리 톤'], ['차콜', '네이비', '차콜·네이비 시크 조합'], ['블랙', '그레이', '블랙·그레이 모노톤'], ['데님', '베이지', '데님·베이지 캐주얼']];
+const CLASH_NUM = { '레드': h => (h.h >= 345 || h.h < 15) && h.l < 60, '그린': h => h.h >= 85 && h.h < 165, '퍼플': h => h.h >= 260 && h.h < 310, '오렌지': h => h.h >= 15 && h.h < 42, '핑크': h => (h.h >= 320 || h.h < 15) && h.l >= 60, '옐로': h => h.h >= 42 && h.h < 68 };
 const CL_TOL = 12;   // v2.47 클래식·팔레트 대조 거리
 const CLASH = [['레드', '그린'], ['퍼플', '오렌지'], ['핑크', '오렌지'], ['레드', '핑크'], ['옐로', '퍼플']];
 
@@ -1689,7 +1690,9 @@ function colorEval(list) {
     else { label = '포인트 컬러 2개'; score -= 14; notes.push('포인트 컬러가 2개라 시선이 흩어질 수 있어요'); }
   } else { label = '포인트 컬러 ' + pts.length + '개'; score -= 25; notes.push('색이 많아요. 기본색 2~3개 + 포인트 1개가 안정적이에요'); }
 
-  for (const [a, b] of CLASH) if (has(a) && has(b)) { score -= 6; notes.push(josa(a, '이랑', '랑') + ' ' + b + '은 서로 부딪히기 쉬운 색이에요'); }
+  // v2.48 부딪히는 색도 숫자로 (사용자 16:2x: "둘 다 선명할 때만", 나머지 짝도 같이). 선명도 24 이상인 옷끼리, 색상 각도(+밝기)로 그 색일 때만
+  for (const [a, b] of CLASH) { const A = its.find(i => isPointNum(i) && CLASH_NUM[a](hslT(i))), B = A && its.find(i => i !== A && isPointNum(i) && CLASH_NUM[b](hslT(i)));
+    if (A && B) { score -= 6; notes.push(josa('선명한 ' + A.color, '이랑', '랑') + ' 선명한 ' + B.color + '은 서로 부딪히기 쉬운 색이에요'); } }
   // 직접 정리해 준 좋은 조합: 상의-하의 +10, 아우터-하의 +4
   const gT = its.find(i => i.cat === 'top'), gB = its.find(i => i.cat === 'bottom'), gO = its.find(i => i.cat === 'outer');
   let good = false;
@@ -5802,7 +5805,8 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.47';   // v2.47 색 규칙 숫자로
+const ALGO_VER = '2.48';   // v2.48 부딪히는 색 숫자로
+// const ALGO_VER_47 = '2.47';   // v2.47 색 규칙 숫자로
 // const ALGO_VER_46 = '2.46';   // v2.46 실제 색 조합, 신발 완화
 // const ALGO_VER_45 = '2.45';   // v2.45 추구미 문법
 // const ALGO_VER_44 = '2.44';   // v2.44 좋았던 착장·코디북도 재현 후보
@@ -6332,7 +6336,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.47';
+const APP_VER = '2.48';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
