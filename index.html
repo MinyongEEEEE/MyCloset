@@ -46,6 +46,8 @@ h1,h2,h3{margin:0;line-height:1.2}
 .card.fold > h3::after{content:'';width:7px;height:7px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-2px) rotate(45deg);transition:transform .2s;flex:none;margin-right:4px}
 .card.fold.open > h3::after{transform:translateY(2px) rotate(-135deg)}
 .card.fold.open{gap:12px}
+.sty{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.sty .dt-sec{margin-top:0}
 .card.fold:not(.open) > :not(h3){display:none!important}
 /* v2.19 직접 고르기: 규칙 알림·스타일리스트 한마디 */
 .obwarn{display:flex;flex-direction:column;gap:6px}
@@ -465,7 +467,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   </div>
   <div class="card stack">
     <h3>추구미 보드</h3>
-    <div class="small muted">마음에 드는 코디 캡처예요. ♥를 누르면 탐나는 사진으로 앞에 모아 두고 닮은 코디를 더 자주 골라요. 추구미 정리는 밤 백업 때 Claude가 전부(같은 코디 사진은 한 장으로, ♥는 더 크게) 보고 보내 줘요. 여기 'AI로 분석하기'는 16장만 봐요</div>
+    <div class="small muted">마음에 드는 코디 캡처를 넣어 주세요. ♥는 탐나는 사진이라 더 크게 반영해요</div>
     <div id="insBar" hidden><span id="insBarTxt">지울 사진을 눌러 고르세요</span><button class="mini-btn" id="insSelAll">다 고르기</button><button class="mini-btn" id="insDel" style="background:#a33a2c;color:#fff;border-color:#a33a2c">지우기</button><button class="mini-btn" id="insDone">끝</button></div>
     <div class="ins-grid" id="inspoGrid"></div>
     <input type="file" id="inspoFile" accept="image/*" multiple hidden>
@@ -546,7 +548,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.50</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.51</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2912,6 +2914,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   score += fabricCheck({ o, mid, t, in: inn, b, s }).p;   // v2.23 원단감
   score += lookRules({ o, mid, t, in: inn, b, s }).p;     // v2.24 추구미 영상에서 뽑은 스타일 공식
   score += fineRules({ o, mid, t, in: inn, b, s }, x).p;  // v2.28 밝기·채도 단계, 소재·계절감, 레이어 수
+  score += styPenalty([o, mid, t, inn, b, s], state.useInspo);   // v2.51 스타일리스트 노트
   const wb = x.week?.[b.id] || 0, wt = x.week?.[t.id] || 0;
   if (wb >= 2) score += 1 * (wb - 1);                    // 이번 주에 벌써 두 번 넘게 입은 하의
   if (wt >= 2) score += 1;
@@ -4673,6 +4676,30 @@ function brandHtml(it) {
   return esc(it.brand) + (BRAND_INFO[it.brand] ? '<div class="small muted" style="margin-top:2px">' + esc(BRAND_INFO[it.brand]) + '</div>' : '') +
     (mine.length > 1 ? '<div class="small muted">내 옷장에 ' + mine.length + '벌' + (top.length ? ' · ' + esc(top.join(', ')) : '') + '</div>' : '');
 }
+
+/* v2.51 스타일리스트 노트 (사용자: "스타일리스트가 되어 각 옷들의 느낌과 무드를 분석". 고른 것: 무드·역할, 스타일링, 격식·상황·계절, 평가와 추천 반영 / 앱 옷 상세 + 리포트 문서)
+   it.sty = { imp 한 줄 인상, role B바탕 P포인트 H주인공, fm 격식 1~5, occ W출근 D데이트 K주말 F격식, t [체감 하한, 상한], how 입는 법, avoid 피할 것, fit 추구미 맞는 정도 0~100, why 이유 } */
+const STY_ROLE = { B: '바탕', P: '포인트', H: '주인공' }, STY_OCC = { W: '출근', D: '데이트', K: '주말', F: '격식' };
+const STY_WORK_NO = ['후드티', '맨투맨', '후드집업'];   // 출근엔 추리닝 바지와 이것만 감점
+function styHtml(it) {
+  const y = it.sty; if (!y) return '';
+  const fmDots = '●'.repeat(y.fm) + '<span class="muted">' + '●'.repeat(5 - y.fm) + '</span>';
+  return '<div class="sty"><div class="dt-sec">스타일리스트 노트</div><p class="dt-intro" style="font-size:15px;margin:0 0 8px">' + esc(y.imp) + '</p>' +
+    '<div class="tips" style="margin:0 0 8px"><span class="tag">' + STY_ROLE[y.role] + '</span>' + [...(y.occ || '')].map(c => '<span class="tag">' + STY_OCC[c] + '</span>').join('') + (y.t ? '<span class="tag">체감 ' + y.t[0] + '~' + y.t[1] + '℃</span>' : '') + '</div>' +
+    '<div class="spec"><span>격식</span><div>' + fmDots + '</div><span>추구미</span><div><b>' + y.fit + '</b><span class="muted small"> / 100' + (y.why ? ' · ' + esc(y.why) : '') + '</span></div>' +
+    (y.how ? '<span>이렇게</span><div>' + esc(y.how) + '</div>' : '') + (y.avoid ? '<span>피하기</span><div>' + esc(y.avoid) + '</div>' : '') + '</div></div>';
+}
+function styPenalty(list, useInspo) {   // v2.51 추천에 반영: 주인공 옷은 한 벌만, 자리에 맞는 격식, 추구미 맞는 정도는 살짝
+  const its = list.filter(i => i && i.sty), cl = its.filter(i => !['shoes', 'bag', 'acc'].includes(i.cat)); if (!its.length) return 0;
+  let p = 0; const h = cl.filter(i => i.sty.role === 'H').length; if (h >= 2) p += 2.5 * (h - 1);
+  const fms = its.map(i => i.sty.fm), avg = fms.reduce((a, b) => a + b, 0) / fms.length;
+  // v2.51 사용자: "출근에 추리닝 입고 가는 게 아니면 괜찮아" (고른 것: 추리닝 바지, 후드·맨투맨만 빼기 / 격식 자리만 평균 격식 보기)
+  if (state.sit === '출근') for (const i of its) if (i.sub === '조거팬츠' || STY_WORK_NO.includes(i.sub)) p += 3;
+  if (state.sit === '격식') { const dd = Math.abs(avg - 4); if (dd > 1.2) p += Math.min(3, (dd - 1.2) * 1.5); }
+  if (Math.max(...fms) - Math.min(...fms) >= 3) p += .8;
+  if (useInspo && cl.length) { const f = cl.reduce((a, i) => a + i.sty.fit, 0) / cl.length; p -= Math.max(-1, Math.min(.7, (f - 55) / 45)); }
+  return p;
+}
 function openDetail(it) {
   if (!it) return;
   detailId = it.id;
@@ -4698,6 +4725,7 @@ function openDetail(it) {
       return '<div class="row" style="align-items:center;gap:8px"><i class="dot" style="width:22px;height:22px;flex:none;background:' + hx + '"></i><span class="small" style="flex:1">대표색 ' + hx + ' · ' + src + '<br><span class="muted">사진에서 옷의 진짜 색 부분을 누르면 바뀌어요</span></span>' + (it.pick ? '<button class="mini-btn" id="dtPickReset" style="flex:none">자동으로</button>' : '') + '</div>'; })()) +
     '<div>' + (it.brand ? '<div class="dt-brand">' + esc(it.brand) + '</div>' : '') + '<div class="dt-title">' + esc(d?.title || (it.memo && it.memo !== '샘플' ? it.memo : it.color + ' ' + it.sub)) + '</div></div>' +
     (d ? '<p class="dt-intro">' + esc(d.intro) + '</p>' : aiKey() && !it.basic ? '<button class="btn" id="dtMake">AI로 상세 설명 만들기 · 5원 안팎</button>' : '') +
+    styHtml(it) +
     '<div><div class="dt-sec">스펙</div><div class="spec">' + spec.map(([k, v]) => '<span>' + k + '</span><div>' + v + '</div>').join('') + '</div></div>' +
     (d?.points?.length ? '<div><div class="dt-sec">디테일</div><ul class="dt-list">' + d.points.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
     (d?.styling ? '<div><div class="dt-sec">스타일링</div><p class="dt-intro" style="font-size:14px">' + esc(d.styling) + '</p></div>' : '') +
@@ -5394,10 +5422,11 @@ function openBuy(pr, k) {
 }
 function setInspoStatus(t, err) { const el = $('inspoStatus'); el.textContent = t; el.classList.toggle('err', !!err); }
 
+const FOLD_OPEN = new Set();   // v2.51 추구미 탭 접힌 카드
 async function renderInspo() {
   const tasteM = ls.get('claudeTaste', null);   // v2.27 Claude가 평가를 모아 정리한 취향 메모
   $('tasteCard').hidden = !tasteM;
-  if (tasteM) $('tasteCard').innerHTML = '<h3>Claude 취향 메모</h3><div class="small muted">' + esc(new Date(tasteM.at).toLocaleDateString('ko-KR')) + ' 정리</div>' + (tasteM.text ? '<p style="margin:6px 0 0">' + esc(tasteM.text) + '</p>' : '') + (tasteM.bullets.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + tasteM.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>' : '');
+  if (tasteM) { $('tasteCard').classList.add('fold'); $('tasteCard').classList.toggle('open', FOLD_OPEN.has('taste')); $('tasteCard').innerHTML = '<h3>Claude 취향 메모</h3><div><div class="small muted">' + esc(new Date(tasteM.at).toLocaleDateString('ko-KR')) + ' 정리</div>' + (tasteM.text ? '<p style="margin:6px 0 0">' + esc(tasteM.text) + '</p>' : '') + (tasteM.bullets.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + tasteM.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>' : '') + '</div>'; const h = $('tasteCard').querySelector('h3'); h.setAttribute('role', 'button'); h.onclick = () => $('tasteCard').classList.toggle('open') ? FOLD_OPEN.add('taste') : FOLD_OPEN.delete('taste'); }
   $('mainMood').innerHTML = [...Object.keys(MOOD_GROUPS), '섞어서'].map(k => '<button data-v="' + k + '" class="' + (mainMood() === k ? 'on' : '') + '">' + k + '</button>').join('');
   $('mainMood').onclick = e => { const b = e.target.closest('button'); if (!b) return; ls.set('mainMood', b.dataset.v); renderInspo(); recompute(true); };
   // 선호 핏
@@ -5418,7 +5447,16 @@ async function renderInspo() {
   // 분석 결과
   const pr = inspoProfile();
   $('inspoResult').innerHTML = !pr ? '' :
-    '<div class="card prof"><div class="small muted">' + esc(pr.at) + ' · 캡처 ' + esc(pr.n) + '장 분석</div><h2>' + esc(pr.name) + '</h2>' +
+    '<div class="card stack"><div class="row" style="align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="small muted">내 추구미 · 캡처 ' + esc(pr.n) + '장</div><h3 style="margin:2px 0 0">' + esc(pr.name) + '</h3></div><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse" style="flex:none">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>' +
+    // v2.51 추구미 탭은 넣고 설정하는 곳 (사용자: "앱 안에서는 추구미를 분석을 하는거지 막 주루루루 쓸 필요는 없는 것 같아"). 긴 분석과 사야 할 옷은 접어 둠
+    '<div class="card fold' + (FOLD_OPEN.has('insBuy') ? ' open' : '') + '" id="buyCard" data-fold="insBuy"><h3 id="buySec">사야 할 아이템</h3><div>' +
+    '<div class="small muted" style="margin:0 0 8px">사면 따라 할 수 있는 추구미 사진이 많이 늘어나는 순서예요</div>' + buyGridHtml(pr, imgs) +
+      '<div class="small muted" style="margin-top:6px">누르면 그 옷으로 따라 할 수 있게 되는 사진을 보고, 비슷한 옷을 피클로 찾아 달라고 보낼 수 있어요</div>' +
+      '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
+      '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
+      '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
+      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div></div></div>' +
+    '<div class="card fold prof' + (FOLD_OPEN.has('insMore') ? ' open' : '') + '" data-fold="insMore"><h3>분석 자세히 보기</h3><div><div class="small muted">' + esc(pr.at) + ' 분석</div><h2>' + esc(pr.name) + '</h2>' +
     '<p style="margin:6px 0 0">' + esc(pr.summary) + '</p>' +
     (pr.keywords.length ? '<div class="tips">' + pr.keywords.map(k => '<span class="tag">' + esc(k) + '</span>').join('') + '</div>' : '') +
     '<div class="sec">색</div><div class="swl">' + pr.colors.map(c => '<span><i class="dot" style="background:' + colorOf(c)[1] + ';width:16px;height:16px"></i>' + esc(c) + '</span>').join('') + '</div>' +
@@ -5440,13 +5478,8 @@ async function renderInspo() {
         '<div class="small"><b>입는 법</b> 겉옷은 앞을 열고 ' + open + '/' + hasO.length + (ws.collar?.n ? ' · 니트 안 셔츠는 카라 꺼내기 ' + ws.collar.k + '/' + ws.collar.n : '') + '</div>'; })() +
     (() => { const g = grammarTop(8), G = grammar(); if (!g.length) return '';   // v2.45
       return '<div class="sec">사진 ' + G.N + '장에서 센 짝 · 추천 점수에 들어가요</div><div class="tips">' + g.map(x => '<span class="tag">' + esc(grLabel(x.ty, x.a, x.b)) + ' ' + x.nab + '</span>').join('') + '</div><div class="small muted" style="margin-top:4px">숫자는 그 짝이 나온 사진 수예요 (♥는 2장). 둘 다 흔한데 같이는 안 나오는 짝은 감점해요</div>'; })() +
-    ('<div class="sec" id="buySec">사야 할 아이템</div><div class="small muted" style="margin:-2px 0 8px">옷장 분석이랑 합친 목록이에요. 사면 따라 할 수 있는 추구미 사진이 많이 늘어나는 순서예요</div>' + buyGridHtml(pr, imgs) +
-      '<div class="small muted" style="margin-top:6px">누르면 그 옷으로 따라 할 수 있게 되는 사진을 보고, 비슷한 옷을 피클로 찾아 달라고 보낼 수 있어요</div>' +
-      '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
-      '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
-      '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
-      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div>') +
-    '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>';
+    '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button></div></div></div>';
+  $('inspoResult').querySelectorAll('.card.fold').forEach(card => { const h = card.querySelector(':scope > h3'); h.setAttribute('role', 'button'); h.onclick = () => { const k = card.dataset.fold; card.classList.toggle('open') ? FOLD_OPEN.add(k) : FOLD_OPEN.delete(k); }; });
   if (pr) {
     const bg = $('inspoResult').querySelector('.buyg'); if (bg) bg.onclick = e => buyClick(pr, e);
     if ($('buyReset')) $('buyReset').onclick = () => { const st = buyState(); st.skip = {}; ls.set('buy', st); renderInspo(); };
@@ -5744,7 +5777,7 @@ async function exportLite() {
 }
 /* v2.27 업데이트 파일 (Claude가 백업을 읽고 만들어 줌, kind 'closet-update')
    { v, kind, at, picks: { date, list: [obIds + ai], compare }, notes: { 옷id: { 코멘트id: rx } }, fixes: { 옷id: { 고칠 칸 } }, taste: { text, bullets } } */
-const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick'];   // v2.45 질감·원단·두께감·광택·디테일·분위기
+const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick', 'sty'];   // v2.51 sty = 스타일리스트 노트 / v2.45 질감·원단·두께감·광택·디테일·분위기
 async function importUpdate(d) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i])), n = { notes: 0, fixes: 0, picks: 0 };
   for (const [id, f] of Object.entries(d.fixes || {})) { const it = by[id]; if (!it || !f) continue;
@@ -5832,7 +5865,7 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.48';   // v2.48 부딪히는 색 숫자로
+const ALGO_VER = '2.51';   // v2.51 스타일리스트 노트 / v2.48 부딪히는 색 숫자로
 // const ALGO_VER_47 = '2.47';   // v2.47 색 규칙 숫자로
 // const ALGO_VER_46 = '2.46';   // v2.46 실제 색 조합, 신발 완화
 // const ALGO_VER_45 = '2.45';   // v2.45 추구미 문법
@@ -5971,6 +6004,7 @@ $('buyBtn').onclick = () => { openSheet(null); state.trial = true; $('sheetTitle
 $('wishBtn').onclick = async () => {   // v2.41 한 목록은 추구미 탭에
   if (!inspoProfile()) { openWish(); return; }
   document.querySelector('.tab[data-page="p-inspo"]').click(); await renderInspo();
+  $('buyCard')?.classList.add('open'); FOLD_OPEN.add('insBuy');
   setTimeout(() => $('buySec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
 };
 $('matchClose').onclick = () => $('matchSheet').classList.remove('on');
@@ -6378,7 +6412,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.50';
+const APP_VER = '2.51';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
