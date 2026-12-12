@@ -1590,6 +1590,7 @@ const accentNum = it => { const h = hslT(it); return !!h && !denimBot(it) && chr
 const CLASSIC = [['네이비', '베이지', '네이비·베이지 클래식'], ['네이비', '화이트', '네이비·화이트 깔끔 조합'], ['블랙', '화이트', '블랙·화이트 모노톤'],
   ['그레이', '네이비', '그레이·네이비 차분한 조합'], ['브라운', '베이지', '브라운·베이지 어스톤'], ['데님', '화이트', '데님·화이트 기본 조합'],
   ['카키', '베이지', '카키·베이지 밀리터리 톤'], ['차콜', '네이비', '차콜·네이비 시크 조합'], ['블랙', '그레이', '블랙·그레이 모노톤'], ['데님', '베이지', '데님·베이지 캐주얼']];
+const CL_TOL = 12;   // v2.47 클래식·팔레트 대조 거리
 const CLASH = [['레드', '그린'], ['퍼플', '오렌지'], ['핑크', '오렌지'], ['레드', '핑크'], ['옐로', '퍼플']];
 
 /* 상의 색 → 잘 어울리는 하의 색 (사용자가 직접 정리해 준 표, v2.4) */
@@ -1697,7 +1698,9 @@ function colorEval(list) {
   if (layerGood(gT, gIn)) { score += 6; notes.unshift(gT.color + ' 위에 ' + gIn.color + ' 레이어드는 정리해 둔 좋은 색 조합이에요'); }
   else if (gO && gO.sub === '가디건' && layerGood(gO, gT)) { score += 6; notes.unshift(gO.color + ' 가디건 안에 ' + gT.color + '는 정리해 둔 좋은 레이어드 색이에요'); }
   if (goodPair(gO, gB)) { score += 4; if (!good) notes.unshift(gO.color + ' 아우터 + ' + bottomKeys(gB)[0] + ' 하의는 정리해 둔 좋은 조합이에요'); }
-  const classic = CLASSIC.find(([a, b]) => has(a) && has(b));
+  // v2.47 클래식 조합·팔레트도 실제 색으로 (사용자 14:50: "이것도 스포이트 뽑아서 대조", "팔레트도 포함"): 이름 색과 ΔE CL_TOL 안인 옷이 있으면 그 색이 있는 걸로
+  const nearName = (i, name) => { const h = tableHex(i), n = colorOf(name)[1]; return !!h && /^#/.test(n) && !isPatterned(i) && dE(h, n) <= CL_TOL; };
+  const classic = CLASSIC.find(([a, b]) => { const A = its.filter(i => nearName(i, a)); return A.length && its.some(i => nearName(i, b) && (A.length > 1 || A[0] !== i)); });
   if (classic) { score += 6; if (!pts.length) label = classic[2]; else notes.push(classic[2] + '이 바탕이에요'); }
 
   // 톤온톤: 색이 있는 옷 3개 이상이 같은 계열이고 밝기만 다를 때
@@ -1747,9 +1750,10 @@ function colorEval(list) {
   const washed = its.find(i => i.cat === 'bottom' && ['중청', '연청'].includes(washOf(i)));
   if (washed && pts.length === 1 && hueDiff(ptGroups[0].h, 215) > 60 && ptGroups[0].its.some(i => !['shoes', 'bag', 'acc'].includes(i.cat))) { score -= 4; notes.push(pts[0] + ' 포인트에 ' + washOf(washed) + ' 데님까지 색이 두 군데라 살짝 분산돼요'); }
   const cl = its.filter(i => ['top', 'bottom', 'outer'].includes(i.cat)).map(i => i.color);
-  if (cl.length >= 2 && cl.every(c => SAFE_PALETTE.includes(c))) { score += 3; notes.push('네이비, 화이트, 올리브, 블랙, 스카이블루, 베이지 안에서만 맞춰서 실패가 없는 조합이에요'); }
+  const clIts = its.filter(i => ['top', 'bottom', 'outer'].includes(i.cat));
+  if (clIts.length >= 2 && clIts.every(i => SAFE_PALETTE.some(n => nearName(i, n)))) { score += 3; notes.push('네이비, 화이트, 올리브, 블랙, 스카이블루, 베이지 안에서만 맞춰서 실패가 없는 조합이에요'); }
   const mon = new Date().getMonth() + 1;
-  if (mon >= 3 && mon <= 5 && new Set(cl.filter(c => SPRING_PALETTE.includes(c))).size >= 2) { score += 2; notes.push('그레이지, 올리브, 블루, 베이지 같은 봄 색을 썼어요'); }
+  if (mon >= 3 && mon <= 5 && new Set(clIts.flatMap(i => SPRING_PALETTE.filter(n => nearName(i, n)).slice(0, 1))).size >= 2) { score += 2; notes.push('그레이지, 올리브, 블루, 베이지 같은 봄 색을 썼어요'); }
   // v2.30 (고를 것: "색 점수 변별력") 가산점이 쌓여 거의 다 100점에서 잘리던 것 → 82점 위로는 천천히 오르게 눌러 담음 (순서는 그대로)
   const raw = Math.round(score);
   score = Math.max(40, Math.round(raw <= 82 ? raw : 82 + 18 * (1 - Math.exp(-(raw - 82) / 22))));
