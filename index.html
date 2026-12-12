@@ -249,6 +249,7 @@ input[type=number]{width:100%;min-height:46px;border-radius:12px;border:1px soli
 .lkrow span{font-size:13px;display:flex;flex-direction:column}
 .lkrow small{color:var(--sub);font-size:12px}
 .buyc .bn .bu{display:block;font-size:11px;font-weight:600;opacity:.9;margin-top:2px}
+.planl{display:flex;flex-direction:column;gap:6px;text-align:left}.planr{display:flex;align-items:center;gap:8px;min-height:44px}.planr .pk{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700}.pk.ok{background:#e4efe4;color:#2f6b35}.pk.mid{background:#f6ecd9;color:#8a5a12}.pk.no{background:#f4e1df;color:#a33a2c}.planr .pt{flex:1;font-size:13px;line-height:1.35;display:flex;flex-direction:column}.planr .pt small{color:var(--sub);font-size:12px}.planr .pm{flex:none;display:flex;align-items:center;gap:6px;max-width:46%;border:1px solid var(--line);border-radius:12px;background:#f7f6f3;padding:3px 8px 3px 3px;font:inherit;font-size:12px;color:inherit;min-height:44px;text-align:left}.planr .pm img{width:36px;height:36px;object-fit:contain;border-radius:8px;background:#fff;flex:none}.planr a{flex:none;text-decoration:none}.mythumbs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.mythumbs img{width:72px;height:72px;object-fit:contain;background:#f7f6f3;border-radius:12px}.keep{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.keep:first-child{border-top:0}.keep img{width:48px;height:48px;object-fit:contain;background:#f7f6f3;border-radius:10px;flex:none}.keep .kt{flex:1;font-size:14px;display:flex;flex-direction:column;text-align:left;border:0;background:none;padding:0;color:inherit;font-family:inherit;min-height:44px;justify-content:center}.keep .kt small{color:var(--sub);font-size:12px}
 .findl{display:flex;flex-direction:column;gap:6px;text-align:left}.findr{display:flex;align-items:center;gap:6px}.findr span{flex:1;font-size:13px;line-height:1.35}.findr a{flex:none;text-decoration:none;color:inherit}
 #lkView .panel{max-height:92vh;overflow:auto}
 .panel{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + var(--bottom))}
@@ -436,6 +437,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   <div class="card"><h3 style="font-size:17px;margin-bottom:8px">최근 2주</h3><div id="recentLogs"></div></div>
   <div class="card"><h3 style="font-size:17px;margin-bottom:8px">많이 입은 옷</h3><div id="topWorn"></div></div>
   <div class="card"><h3 style="font-size:17px;margin-bottom:4px">30일 넘게 안 입은 옷</h3><div class="small muted" style="margin-bottom:8px">정리하거나 다시 꺼내 입을 후보예요</div><div id="unworn"></div></div>
+  <div class="card"><h3 style="font-size:17px;margin-bottom:4px">보관해도 될 옷</h3><div class="small muted" style="margin-bottom:8px">추구미 사진에 한 장도 안 나오고, 같이 입을 짝도 거의 없는 옷이에요. 보관하면 추천에서 빠지고, 옷장 → 보관 중에서 언제든 꺼낼 수 있어요</div><div id="keepList"></div></div>
 </div></section>
 
 <!-- ===================== 4. 설정 ===================== -->
@@ -2203,7 +2205,8 @@ const LK_KINDS = [
   ['pants', p => /팬츠|슬랙스|치노|바지|코듀로이/.test(p)], ['leather', p => /더비|로퍼|구두|부츠/.test(p)], ['sneaker', p => /스니커즈|운동화|컨버스|러닝화/.test(p)]
 ];
 function lkParts(note) {
-  return String(note || '').replace(/\(.*?\)/g, ' ').split(/\+|,|×|안에|그 사이로|위에|랑|하고/).map(x => x.trim()).filter(Boolean).map(p => {
+  let t0 = String(note || ''); for (let k = 0; k < 4 && /\([^()]*\)/.test(t0); k++) t0 = t0.replace(/\([^()]*\)/g, ' ');   // v2.44 괄호 안 괄호(상품명 속 색 이름)까지
+  return t0.replace(/[()]/g, ' ').split(/\+|,|×|안에|그 사이로|위에|랑|하고/).map(x => x.trim()).filter(Boolean).map(p => {
     const kd = LK_KINDS.find(([, f]) => f(p)); if (!kd) return null;
     let col = null, at = 1e9; for (const w of LK_COLS) { const i = p.indexOf(w); if (i >= 0 && i < at) { at = i; col = LK_ALIAS[w] || w; } }
     return { kind: kd[0], col, txt: p };
@@ -2258,6 +2261,77 @@ function likedMatch(c) {
   }
   return best;
 }
+/* v2.44 사진 조각 하나에 이 옷이 맞나 (종류 + 색, 무늬가 핵심인 조각은 무늬까지) */
+const LK_MAT = [[/레더|가죽/, /레더|가죽|leather/i], [/코듀로이|골덴/, /코듀로이|골덴|corduroy/i], [/슬랙스/, /슬랙스|slacks/i], [/집업/, /집업|지퍼|zip/i], [/스웨이드/, /스웨이드|suede/i], [/카고/, /카고|cargo/i]];
+function lkFit(p, i, needCol) {
+  const shoe = p.kind === 'leather' || p.kind === 'sneaker', low = LK_LOW[p.kind];
+  if (shoe ? i.cat !== 'shoes' : low ? i.cat !== 'bottom' : i.cat === 'bottom' || i.cat === 'shoes') return false;
+  if (!lkKinds(i).includes(p.kind)) return false;
+  if (LK_PAT.test(p.txt) && !isPatterned(i)) return false;
+  if (!needCol) return true;
+  const it = (i.sub || '') + ' ' + (i.memo || '') + ' ' + (i.material || '');   // 소재·디테일이 핵심인 조각 (레더 재킷 ≠ 바람막이, 집업 니트 ≠ 풀오버)
+  if (LK_MAT.some(([w, f]) => w.test(p.txt) && !f.test(it))) return false;
+  return !!p.col && (lkCol(p.col, i.color) || (i.cat === 'bottom' && bottomKeys(i).some(q => lkCol(p.col, q))));
+}
+/* v2.44 추구미 사진 → 내 옷으로 따라 입기 (사용자가 고른 것: "1. 내 옷으로 따라 입기")
+   사진 조각마다 ✓ 같은 옷 있음 / △ 색만 다른 옷 있음 / ✕ 없음. 없는 조각에만 무신사·29CM, '이 사진대로 코디'는 ✓ 옷들을 고정해서 여러 벌 코디로 */
+function lookPlan(r) {
+  const own = owned(), used = new Set(), lw = i => i.lastWorn || '';
+  return r.parts.filter(p => p.kind !== 'tie').map(p => {
+    const m = own.filter(i => !used.has(i) && lkFit(p, i, false));
+    const hit = p.col ? m.filter(i => lkFit(p, i, true)).sort((a, b) => lw(a).localeCompare(lw(b)))[0] : null;
+    if (hit) used.add(hit);
+    return { p, hit: hit || null, near: hit ? null : (m[0] || null) };
+  });
+}
+function planAnchor(plan) {   // ✓ 옷들 중 같이 고정할 수 있는 것 (위쪽 조각 먼저, 다음 바지, 신발, 최대 3벌)
+  const order = [...plan.filter(x => !LK_LOW[x.p.kind]), ...plan.filter(x => x.p.kind === 'pants' || x.p.kind === 'denim'), ...plan.filter(x => x.p.kind === 'leather' || x.p.kind === 'sneaker')];
+  const out = []; if (!plan.some(x => x.hit && !LK_LOW[x.p.kind])) return out;   // 위쪽 옷이 하나도 없으면 사진이랑 거리가 멀어서 안 함
+  for (const x of order) { if (!x.hit || out.length >= MULTI_MAX || out.includes(x.hit)) continue; if (!multiProblem([...out, x.hit])) out.push(x.hit); }
+  return out;
+}
+function planHtml(r) {
+  const plan = lookPlan(r), have = plan.filter(x => x.hit).length, prods = findRows(r).filter(x => x.prod);
+  const shop = q => FIND_SHOPS.map(([n, u]) => '<a class="mini-btn" href="' + esc(u(q)) + '" target="_blank" rel="noopener">' + n + '</a>').join('');
+  const qOf = p => p.txt.replace(/(열고|열어서|안에|위에|밑단|살짝|레이어드|입고|걸치고)/g, ' ').replace(/\s+/g, ' ').trim();
+  const rows = plan.map(x => x.hit
+    ? '<div class="planr"><b class="pk ok">✓</b><span class="pt">' + esc(x.p.txt) + '</span><button class="pm" data-id="' + esc(x.hit.id) + '"><img src="' + pic(x.hit) + '" alt="">' + esc(shortName(x.hit)) + '</button></div>'
+    : '<div class="planr"><b class="pk ' + (x.near ? 'mid">△' : 'no">✕') + '</b><span class="pt">' + esc(x.p.txt) + '<small>' + (x.near ? '색 다른 ' + esc(shortName(x.near)) + '는 있어요' : '내 옷장엔 없어요') + '</small></span>' + shop(qOf(x.p)) + '</div>').join('');
+  const anc = planAnchor(plan), dayW = state.day ? '내일' : '오늘';
+  state.planAnc = anc.map(i => i.id);
+  return '<div class="sec" style="text-align:left">내 옷으로 따라 입기 · ' + plan.length + '개 중 ' + have + '개 있어요</div><div class="planl" id="planL">' + rows + '</div>' +
+    (prods.length ? '<div class="sec" style="text-align:left">사진 속 상품</div><div class="findl">' + prods.map(x => '<div class="findr"><span>' + esc(x.label.replace('사진 속 상품: ', '')) + '</span>' + FIND_SHOPS.map(([n, u]) => '<a class="mini-btn" href="' + esc(u(x.q, true)) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>').join('') + '</div>' : '') +
+    (anc.length ? '<button class="btn dark" id="planRun">' + dayW + '은 이 사진대로 코디하기 (' + esc(anc.map(shortName).join(', ')) + ' 고정)</button>' : '<div class="small muted">겉옷이나 상의가 내 옷장에 아직 없어서 이 사진대로 입기는 어려워요. 위 링크에서 찾아보세요</div>');
+}
+/* v2.44 내가 좋았던 착장, 코디북에 저장한 코디도 '내 룩'으로 (사용자가 고른 것: "2. 좋았던 착장도 내 룩으로")
+   추구미 사진처럼 재현 후보에 들어가되, 똑같이 반복하진 않게 상의·이너·바지 중 하나는 다른 옷으로 (같은 색·종류) 바꿈 */
+let myLooksMemo = null;
+function myLooks() {
+  const key = state.items.length + '|' + state.logs.length + '|' + (state.outfits || []).length + '|' + state.logs.filter(l => l.fb).length;
+  if (myLooksMemo && myLooksMemo.key === key) return myLooksMemo.list;
+  const by = Object.fromEntries(state.items.map(i => [i.id, i])), out = [], seen = new Set();
+  const add = (id, r, label, sub) => {
+    const its = ['o', 'mid', 't', 'in', 'b', 's'].map(k => [k, by[r[k]]]).filter(([, i]) => i && !i.stored), g = Object.fromEntries(its);
+    if (!g.t || !g.b) return;
+    const sig = [g.o, g.mid, g.t, g.in, g.b].map(i => i?.id || '').join('|'); if (seen.has(sig)) return;
+    const parts = [];
+    for (const [k, it] of its) {
+      const ks = lkKinds(it), kind = k === 'b' ? (ks.includes('denim') ? 'denim' : 'pants') : ks[0];
+      if (!kind) { if (k === 's') continue; return; }
+      parts.push({ kind, col: it.color, txt: it.color + ' ' + it.sub + (LK_PAT.test(it.pattern || '') ? ' ' + it.pattern : '') });
+    }
+    seen.add(sig);
+    out.push({ id: 'mine-' + id, photo: pic(g.t), note: label, sub, mine: true, orig: new Set(its.map(([, i]) => i.id)), its: its.map(([, i]) => i), parts });
+  };
+  for (const l of state.logs.filter(l => l.fb?.rating === 'good').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20)) {
+    let r = l.combo; if (!r) { const ro = rolesOf(l.ids), s = l.ids.map(id => by[id]).find(i => i?.cat === 'shoes'); r = { o: ro.o?.id, t: ro.t?.id, in: ro.in?.id, b: ro.b?.id, s: s?.id }; }
+    const d = new Date(l.date); add(l.date, r, (d.getMonth() + 1) + '/' + d.getDate() + '에 좋았던 착장', '좋았어요');
+  }
+  for (const o of state.outfits || []) add(o.id, o, '코디북 "' + (o.name || '내 코디') + '"', '코디북');
+  myLooksMemo = { key, list: out };
+  return out;
+}
+const lookById = id => (state.looks || []).find(x => x.id === id) || myLooks().find(x => x.id === id) || null;
 async function loadLiked() {
   try { const all = dbConn ? await dbAll('inspo') : [];
     state.liked = all.filter(x => x.liked && x.note).map(x => ({ id: x.id, photo: x.photo, note: x.note, parts: lkParts(x.note) })).filter(r => r.parts.length);
@@ -2305,12 +2379,21 @@ async function openInspoPhoto(id) {   // 추구미 보드에서 사진 누르면
   state.inspoView = r; openLiked(id);
 }
 function openLiked(id, c) {
-  const r = (state.looks || []).find(x => x.id === id) || (state.liked || []).find(x => x.id === id) || (state.inspoView?.id === id ? state.inspoView : null); if (!r) return;
+  const r = lookById(id) || (state.liked || []).find(x => x.id === id) || (state.inspoView?.id === id ? state.inspoView : null); if (!r) return;
   let d = $('lkView'); if (!d) { d = document.createElement('div'); d.id = 'lkView'; d.className = 'sheet'; document.body.appendChild(d); }
   const m = c && c.look === r ? lookMatch(c, r) : null;   // v2.40 사진 조각 → 내 옷
   const rows = m ? m.map.map(([p, it]) => '<li>' + esc(p.txt) + ' → ' + esc(lookName(it)) + '</li>').join('') : '';
-  d.innerHTML = '<div class="panel stack" style="text-align:center"><img src="' + r.photo + '" alt="" style="width:100%;max-height:55vh;object-fit:contain;border-radius:14px"><div class="small">' + (r.liked ? '♥ ' : '') + esc(r.note || '') + '</div>' +
-    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + findHtml(r) + '<button class="btn" id="lkClose">닫기</button></div>';
+  const head = r.mine ? '<div class="sec">' + esc(r.note) + '</div><div class="mythumbs">' + r.its.map(i => '<img src="' + pic(i) + '" alt="">').join('') + '</div>'
+    : '<img src="' + r.photo + '" alt="" style="width:100%;max-height:55vh;object-fit:contain;border-radius:14px"><div class="small">' + (r.liked ? '♥ ' : '') + esc(r.note || '') + '</div>';
+  d.innerHTML = '<div class="panel stack" style="text-align:center">' + head +
+    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + (r.mine ? '' : !m && r.parts?.length ? planHtml(r) : findHtml(r)) + '<button class="btn" id="lkClose">닫기</button></div>';
+  if ($('planL')) $('planL').onclick = e => { const b = e.target.closest('.pm'); if (!b) return; d.classList.remove('on'); openDetail(state.items.find(i => i.id === b.dataset.id)); };
+  if ($('planRun')) $('planRun').onclick = () => {
+    const ids = [...state.planAnc]; if (!ids.length) return;
+    d.classList.remove('on'); $('detailSheet').classList.remove('on');
+    const keep = state.combos; startAnchor(ids.length > 1 ? ids : ids[0]);
+    if (!state.combos.length) { stopAnchor(); if (keep?.length && !state.combos.length) state.combos = keep; renderAll(); toast((state.day ? '내일' : '오늘') + ' 날씨엔 이 사진 옷들로 맞는 조합이 안 나와요'); }
+  };
   d.onclick = e => { if (e.target === d || e.target.id === 'lkClose') d.classList.remove('on'); };   // v2.43 링크·버튼 눌러도 안 닫히게
   if ($('findAI')) $('findAI').onclick = e => findByAI(r, e.target);
   d.classList.add('on');
@@ -2355,7 +2438,7 @@ function recreate(r, x, botC, shoeOpts) {
   if (!tp.length || tp.length > 3) return null;
   const head = tp.find(p => LK_OUTER.includes(p.kind)) || tp[0];
   const pool = [...x.outers, ...x.tops];
-  const rank = i => (x.seen?.[i.id] || 0) * 1.5 + (x.recent?.[i.id] || 0) + (x.skipPen?.[i.id] || 0) + Math.random() * .8;
+  const rank = i => (x.seen?.[i.id] || 0) * 1.5 + (x.recent?.[i.id] || 0) + (x.skipPen?.[i.id] || 0) + (r.orig?.has(i.id) ? 2.5 : 0) + Math.random() * .8;   // v2.44 내 룩은 원래 옷을 뒤로
   const candFor = (p, n, from = pool) => { const m = from.filter(i => (lkKinds(i).includes(p.kind) || (p.kind === 'pants' && i.cat === 'bottom')) && (LK_LOW[p.kind] || !LK_PAT.test(p.txt) || isPatterned(i)));
     const c1 = p.col ? m.filter(i => lkCol(p.col, i.color) || (i.cat === 'bottom' && bottomKeys(i).some(q => lkCol(p.col, q)))) : [];
     const arr = c1.length || (p.col && !LK_LOW[p.kind]) ? c1 : m;   // 위쪽 조각은 색이 정해져 있으면 그 색만
@@ -2366,7 +2449,8 @@ function recreate(r, x, botC, shoeOpts) {
   const heavy = x.outerRule ? x.outers.filter(o => OVER_SUBS.includes(o.sub)).map(o => [o, itemPenalty(o, x.outerRule.range) + rank(o)]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(z => z[0]) : [];
   const sets = [[]]; for (const l of lists) { const nx = []; for (const st of sets) for (const i of l) if (!st.includes(i)) nx.push([...st, i]); sets.splice(0, sets.length, ...nx); }
   let best = null;
-  const tryOne = (t, inn, b, o, mid, sh) => { const c = comboScore(x, t, inn, b, o, sh, mid); if (!c) return null;
+  const tryOne = (t, inn, b, o, mid, sh) => { if (r.mine && [t, inn, b].filter(Boolean).every(i => r.orig.has(i.id))) return null;   // v2.44 좋았던 착장을 그대로 반복하진 않게
+    const c = comboScore(x, t, inn, b, o, sh, mid); if (!c) return null;
     const m = lookMatch(c, r); if (!m || m.v < .6) return null; c.look = r; c.lsim = m.v; c.lkey = c.score - 8 * m.v; return c; };
   for (const st of sets.slice(0, 12)) {
     const tops = st.filter(i => i.cat === 'top'), outs = st.filter(i => i.cat === 'outer');
@@ -2715,10 +2799,11 @@ function buildCombos(avoid = [], A0 = null) {
   }
   // v2.40 추구미 사진 재현: 서로 다른 사진 2장을 내 옷장으로 따라 한 2안 + 기존 1안
   let recs = [];
-  if (!AS.length && state.useInspo && state.looks?.length && combos.length) {
+  const LKS = [...(state.useInspo ? state.looks || [] : []), ...myLooks()];   // v2.44 좋았던 착장·코디북도
+  if (!AS.length && LKS.length && combos.length) {
     const lim = combos[0].score + LOOK_TOL, cool = lookCool(), skipL = new Set(seenToday().looks);
-    for (const r of state.looks) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
-      c.lkey += (cool[r.id] || 0) - (r.liked ? 1.5 : 0); recs.push(c); }
+    for (const r of LKS) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
+      c.lkey += (cool[r.id] || 0) - (r.liked || r.mine ? 1.5 : 0); recs.push(c); }
     recs.sort((p, q) => (p.score > lim) - (q.score > lim) || p.lkey - q.lkey);
     const rp = [];
     for (const c of recs) { if (rp.length >= 2) break; if (c.score > lim && rp.length) break;   // 한도 안이 우선, 넘는 건 하나도 없을 때 1안만
@@ -3341,7 +3426,8 @@ function reasons(c) {
     const off = ['top', 'bottom'].includes(pin.cat) ? dist(pin.cat === 'top' ? layeredWarmth(c.t, c.in) : pin.warmth, pin.cat === 'top' ? band.top : band.bottom) : 0;
     out.push('고른 ' + pin.color + ' ' + josa(pin.sub, '을', '를') + ' 중심으로 짰어요' + (off ? ' (오늘 기온엔 ' + ((pin.cat === 'top' ? layeredWarmth(c.t, c.in) : pin.warmth) > (pin.cat === 'top' ? band.top : band.bottom)[1] ? '조금 두꺼운' : '조금 얇은') + ' 편이에요)' : ''));
   }
-  if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 따라 했어요');   // v2.40
+  if (c.look?.mine) out.push(c.look.note + '을 다른 옷으로 바꿔 입었어요');   // v2.44
+  else if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 따라 했어요');   // v2.40
   const S = outfitSet(c);
   if (S) out.push('저장한 색 세트 "' + S.name + '"(' + S.desc + ') 구성을 그대로 맞췄어요');
   const warmOk = dist(layeredWarmth(c.t, c.in), band.top) === 0 && dist(c.b.warmth, band.bottom) === 0;
@@ -3599,7 +3685,9 @@ function renderOutfit() {
       return '<div class="itemact" id="itemAct"><div class="ia-name">' + esc(sel.memo && sel.memo !== '샘플' ? sel.memo : sel.color + ' ' + sel.sub) + '</div><div class="ia-btns">' +
         '<button class="btn dark" data-a="swap">이것만 바꾸기</button>' + (core ? '' : '<button class="btn" data-a="drop">이것만 빼기</button>') +
         (sel === c.u || sel === c.tie ? '' : '<button class="btn" data-a="pin">이걸로 3세트</button>') + '<button class="btn" data-a="excl">' + dayW + '은 안 입기</button></div></div>'; })() +
-    (() => { const lm = state.useInspo && c.look ? lookMatch(c, c.look) : null; if (!lm) return '';   // v2.40 어느 사진을 따라 했는지
+    (() => { const lm = c.look && (state.useInspo || c.look.mine) ? lookMatch(c, c.look) : null; if (!lm) return '';   // v2.40 어느 사진을 따라 했는지
+      if (c.look.mine) { const ch = [c.t, c.in, c.b].filter(i => i && !c.look.orig.has(i.id));   // v2.44 좋았던 착장 변형
+        return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt="" style="object-fit:contain;background:#f7f6f3"><span>' + esc(c.look.note) + '을 바꿔 입었어요<small>' + esc(ch.map(shortName).join(', ')) + (ch.length ? '만 다른 옷이에요' : '') + ' · 눌러서 비교</small></span></button>'; }
       return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt=""><span>' + (c.look.liked ? '♥ ' : '') + '이 추구미 사진을 내 옷으로 따라 했어요<small>' + (lm.cTop >= lm.tops ? '겉옷부터 겹치는 방식, 색까지 같아요' : '겉옷이랑 겹치는 방식이 같아요') + ' · 눌러서 비교</small></span></button>'; })() +
     (() => { if (c.look) return ''; const m = state.useInspo ? likedMatch(c) : { v: 0 }; if (!m.ref) return '';   // v2.37 어느 ♥ 사진을 닮았는지
       return '<button class="lkrow" id="lkRow" data-id="' + esc(m.ref.id) + '"><img src="' + m.ref.photo + '" alt=""><span>♥ 탐나요 사진이랑 닮았어요<small>' + (m.cTop >= m.tops ? '겉옷이랑 색까지 비슷해요' : '겉옷이랑 입는 방식이 비슷해요') + '</small></span></button>'; })() +
@@ -3699,7 +3787,7 @@ function renderWorn(lg) {
 const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null });
 function obCombo(r) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
-  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null, look: r.look ? (state.looks || []).find(x => x.id === r.look) || null : null };
+  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null, look: r.look ? lookById(r.look) : null };
 }
 // 저장한 코디가 오늘(선택한 날) 기온에 맞는지
 function fitsToday(c) {
@@ -4268,6 +4356,21 @@ async function revertShot(it) {
   await dbPut('items', it);
 }
 let detailId = null;
+/* v2.44 이 옷이 들어가는 추구미 사진 (사용자가 고른 것: "3. 옷마다 추구미 장수 + 정리 후보") */
+function itemLooks(it) {
+  if (!it || !['top', 'bottom', 'outer', 'shoes'].includes(it.cat)) return [];
+  return (state.looks || []).filter(r => r.parts.some(p => p.kind !== 'tie' && lkFit(p, it, true)));
+}
+function looksHtml(it) {
+  if (!['top', 'bottom', 'outer', 'shoes'].includes(it.cat) || !(state.looks || []).length) return '';
+  const L = itemLooks(it), own = owned();
+  if (!L.length) return '<div><div class="dt-sec">추구미 사진</div><div class="small muted">이 옷이 들어가는 추구미 사진은 아직 없어요</div></div>';
+  const full = new Set(L.filter(r => lookCover(r, own)).map(r => r.id));
+  const sorted = [...L].sort((a, b) => (full.has(b.id) - full.has(a.id)) || ((b.liked ? 1 : 0) - (a.liked ? 1 : 0)));
+  return '<div><div class="dt-sec">추구미 사진 ' + L.length + '장에 들어가요' + (L.some(r => r.liked) ? ' · ♥ ' + L.filter(r => r.liked).length + '장' : '') + '</div>' +
+    (full.size ? '<div class="small muted" style="margin-bottom:6px">그중 ' + full.size + '장은 지금 옷장으로 통째로 따라 할 수 있어요</div>' : '') +
+    '<div class="mates" id="dtLooks">' + sorted.slice(0, 12).map(r => '<button data-look="' + esc(r.id) + '"><img src="' + r.photo + '" alt="" style="object-fit:cover"></button>').join('') + '</div></div>';
+}
 function openDetail(it) {
   if (!it) return;
   detailId = it.id;
@@ -4290,6 +4393,7 @@ function openDetail(it) {
     (d?.points?.length ? '<div><div class="dt-sec">디테일</div><ul class="dt-list">' + d.points.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
     (d?.styling ? '<div><div class="dt-sec">스타일링</div><p class="dt-intro" style="font-size:14px">' + esc(d.styling) + '</p></div>' : '') +
     (mates.length ? '<div><div class="dt-sec">옷장 속 짝꿍 · 저장한 색 조합 기준</div><div class="mates" id="dtMates">' + mates.map(m => '<button data-id="' + esc(m.id) + '"><img src="' + pic(m) + '" alt="' + esc(m.color + ' ' + m.sub) + '"></button>').join('') + '</div></div>' : '') +
+    looksHtml(it) +
     (d?.care ? '<div><div class="dt-sec">관리</div><div class="small">' + esc(d.care) + '</div></div>' : '') +
     '<div class="dt-stat"><div><b>' + n + '번</b>입었어요</div><div><b>' + (it.lastWorn ? (daysSince(it.lastWorn) === 0 ? '오늘' : daysSince(it.lastWorn) + '일 전') : '아직') + '</b>마지막 착용</div></div>' +
     '<div class="row"><button class="btn" id="dtEdit">수정</button><button class="btn dark" id="dtAnchor" style="flex:1.6">이걸로 코디하기</button></div>' +
@@ -4300,6 +4404,7 @@ function openDetail(it) {
   $('dtClose').onclick = () => { $('detailSheet').classList.remove('on'); detailId = null; };
   $('dtEdit').onclick = () => { $('detailSheet').classList.remove('on'); openSheet(it); };
   $('dtAnchor').onclick = () => { $('detailSheet').classList.remove('on'); startAnchor(it.id); };
+  if ($('dtLooks')) $('dtLooks').onclick = e => { const b = e.target.closest('button'); if (b) openInspoPhoto(b.dataset.look); };
   if ($('dtMates')) $('dtMates').onclick = e => { const b = e.target.closest('button'); if (b) openDetail(state.items.find(i => i.id === b.dataset.id)); };
   const gen = async btn => { btn.disabled = true; btn.textContent = 'AI가 쓰는 중…'; try { await makeDetail(it); if (detailId === it.id) openDetail(it); } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = '다시 시도'; } };
   if ($('dtMake')) $('dtMake').onclick = e => gen(e.target);
@@ -4356,7 +4461,29 @@ function renderLogs() {
   $('unworn').innerHTML = old.length ? old.map(i =>
     '<div class="stat"><img src="' + i.photo + '" alt=""><span>' + esc(i.color) + ' ' + esc(i.sub) + '</span><span class="n small muted">' + (i.lastWorn ? daysSince(i.lastWorn) + '일 전' : '기록 없음') + '</span></div>').join('')
     : '<div class="muted small">없어요. 옷장을 골고루 입고 있어요.</div>';
+  const kl = keepCands();
+  $('keepList').innerHTML = kl.length ? kl.map(([i, why]) => '<div class="keep"><img src="' + pic(i) + '" alt=""><button class="kt" data-id="' + esc(i.id) + '">' + esc(i.color + ' ' + i.sub) + '<small>' + esc(why) + '</small></button><button class="mini-btn" data-keep="' + esc(i.id) + '" style="flex:none">보관</button></div>').join('')
+    : '<div class="muted small">' + ((state.looks || []).length ? '없어요. 옷마다 쓸 데가 있어요.' : '추구미 사진이 생기면 알려 드려요.') + '</div>';
 }
+/* v2.44 보관해도 될 옷: 지금 계절에 입는 옷 중 추구미 사진 0장 + 같이 입을 짝 1개 이하 + 3주 안에 안 입음 (기본 반팔티, 속티는 빼고) */
+function keepCands() {
+  if (!(state.looks || []).length) return [];
+  const m = new Date().getMonth() + 1, cold = m >= 11 || m <= 3, hot = m >= 6 && m <= 8;
+  return owned().filter(i => ['top', 'bottom', 'outer'].includes(i.cat) && !i.basic && !i.layer && !LAYER_TEE.includes(i.sub) &&
+      !(cold && (SUMMER_ONLY.includes(i.sub) || i.warmth <= 1)) && !(hot && (WINTER_ONLY.includes(i.sub) || i.warmth >= 4)) &&
+      !(i.lastWorn && daysSince(i.lastWorn) <= 21))
+    .map(i => { if (itemLooks(i).length) return null; const n = new Set(partnersOf(i).map(([x]) => x.id)).size; if (n > 1) return null;
+      return [i, '추구미 0장 · 짝 ' + (n ? '1개' : '없음') + ' · ' + (i.lastWorn ? daysSince(i.lastWorn) + '일 전에 입음' : '아직 안 입음'), n]; })
+    .filter(Boolean).sort((a, b) => a[2] - b[2]).slice(0, 12);
+}
+$('keepList').onclick = async e => {
+  const k = e.target.closest('[data-keep]'), t = e.target.closest('.kt');
+  if (t) { openDetail(state.items.find(i => i.id === t.dataset.id)); return; }
+  if (!k) return;
+  const it = state.items.find(i => i.id === k.dataset.keep); if (!it) return;
+  it.stored = true; await dbPut('items', it); state.items = await dbAll('items');
+  toast(it.color + ' ' + it.sub + ' 보관했어요. 옷장 → 보관 중에서 꺼낼 수 있어요'); recompute(true); renderLogs();
+};
 
 /* =========================================================
    [10] 옷 등록/수정 시트
@@ -5372,7 +5499,8 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.40';   // v2.40 추구미 사진 재현
+const ALGO_VER = '2.44';   // v2.44 좋았던 착장·코디북도 재현 후보
+// const ALGO_VER_40 = '2.40';   // v2.40 추구미 사진 재현
 // const ALGO_VER_39 = '2.39';   // v2.39 출퇴근 체감온도로 기준이 바뀌어서 계획 다시 계산
 // const ALGO_VER_OLD = '2.33';   // v2.35는 '별로예요'가 쌓였을 때만 점수가 바뀌어서 그대로 (내일 계획 유지)
 function planFor(force, avoid = []) {
@@ -5898,7 +6026,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.43';
+const APP_VER = '2.44';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
