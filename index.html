@@ -402,7 +402,8 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 <section class="page" id="p-closet"><div class="wrap stack">
   <div class="head"><h1>옷장</h1><span class="muted small" id="count"></span></div>
   <div class="row"><button class="btn" id="pasteBtn">붙여넣기로 추가</button><button class="btn" id="segBtn">착샷에서 옷 뽑기</button></div>
-  <div class="minirow"><button class="mini-btn" id="buyBtn">살까 말까</button><button class="mini-btn" id="wishBtn">사면 좋을 옷</button><button class="mini-btn" id="cutHelpBtn">누끼 만드는 법</button><button class="mini-btn" id="shotPickBtn">상품컷 만들기</button></div>
+  <div class="minirow"><button class="mini-btn" id="buyBtn">살까 말까</button><button class="mini-btn" id="wishBtn">사면 좋을 옷</button><button class="mini-btn" id="cutHelpBtn">누끼 만드는 법</button><button class="mini-btn" id="shotPickBtn">상품컷 만들기</button><button class="mini-btn" id="multiBtn">여러 벌로 코디</button></div>
+  <div class="card stack" id="multiBar" hidden style="position:sticky;top:8px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.12)"><div class="small" id="multiText"></div><div class="row"><button class="btn" id="multiCancel">취소</button><button class="btn dark" id="multiRun" style="flex:1.8">이걸로 코디하기</button></div></div>
   <div class="card stack" id="shotBar" hidden><div class="small" id="shotText"></div><div class="row"><button class="btn" id="shotAll">전체 선택</button><button class="btn" id="shotCancel">취소</button><button class="btn dark" id="shotRun" style="flex:1.5">만들기</button></div></div>
   <input type="file" id="bulkFile" accept="image/*" multiple hidden>
   <div class="card" id="bulkBar" hidden><div id="bulkText" class="small"></div><div class="prog"><i id="bulkProg"></i></div></div>
@@ -539,7 +540,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.41</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.42</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2572,11 +2573,12 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
    2단계: 남은 조합마다 아우터(최대 14) × 신발(최대 8)을 모두 붙여 다시 평가
    → 옷 60~80벌이면 사실상 모든 상의·하의·아우터·신발이 한 번씩은 검토됨 */
 // avoid: 새로고침 때 방금 본 옷 id (살짝 뒤로) / A: 사용자가 고른 옷 — 이 옷이 꼭 들어간 조합만 (보관 중·오늘 뺀 옷이어도 고른 거면 씀)
-function buildCombos(avoid = [], A = null) {
+function buildCombos(avoid = [], A0 = null) {
+  // v2.42 고른 옷 여러 벌 (사용자: "한 가지로만 이걸로 코디 말고 몇 가지 골라서도"). 한 벌이면 예전처럼 A, 여러 벌이면 AS
+  const AS = (Array.isArray(A0) ? A0 : A0 ? [A0] : []).filter(Boolean), A = AS.length === 1 ? AS[0] : null, MULTI = AS.length > 1;
   const x = makeCtx(avoid); if (!x) return [];
   const { wd, band, outerRule } = x;
-  const listOf = { top: 'tops', bottom: 'bottoms', outer: 'outers', shoes: 'shoes' }[A?.cat];
-  if (listOf && !x[listOf].includes(A)) x[listOf] = [...x[listOf], A];
+  for (const it of AS) { const listOf = { top: 'tops', bottom: 'bottoms', outer: 'outers', shoes: 'shoes' }[it.cat]; if (listOf && !x[listOf].includes(it)) x[listOf] = [...x[listOf], it]; }
   if (!x.tops.length || !x.bottoms.length) return [];
   let topC = shortlist(x.tops, [band.top[0] - 1, band.top[1]], 25, avoid), botC = shortlist(x.bottoms, band.bottom, 20, avoid);
   const outC = outerRule ? shortlist(x.outers, outerRule.range, 14, avoid) : [];
@@ -2596,12 +2598,27 @@ function buildCombos(avoid = [], A = null) {
     for (const o of outerOpts) if (o && OVER_SUBS.includes(o.sub)) for (const m of mids) if (midOk(m, o)) oPairs.push([o, m]);
   }
   if (A?.cat === 'shoes') shoeOpts = [A];
-  // 3안이 서로 달라 보이게: 보통은 상의가 다르게, 상의를 고정했으면 하의가 다르게
-  const diffKey = A?.cat === 'top' ? c => c.b.id : c => c.t.id;
+  const byA = cat => AS.filter(i => i.cat === cat), needTops = MULTI ? byA('top') : [];
+  if (MULTI) {
+    if (needTops.length) topC = needTops;
+    if (byA('bottom').length) botC = byA('bottom');
+    if (byA('shoes').length) shoeOpts = byA('shoes');
+    const oa = byA('outer');
+    if (oa.length === 1) { const O = oa[0]; oPairs = [[O, null]];
+      if (cold && canMid(O)) for (const h of x.outers) if (midOk(O, h)) oPairs.push([h, O]);
+      if (cold && OVER_SUBS.includes(O.sub)) for (const m of x.outers) if (midOk(m, O)) oPairs.push([O, m]); }
+    if (oa.length === 2) { const [p0, q0] = oa; oPairs = []; if (midOk(q0, p0)) oPairs.push([p0, q0]); if (midOk(p0, q0)) oPairs.push([q0, p0]); }
+  }
+  const needWear = AS.filter(i => ['top', 'bottom', 'outer', 'shoes'].includes(i.cat));
+  const hasAll = c => needWear.every(i => [c.t, c.in, c.mid, c.o, c.b, c.s].includes(i));
+  // 3안이 서로 달라 보이게: 보통은 상의가 다르게, 상의를 고정했으면 하의가 다르게, 위아래 다 고정했으면 겉옷·신발이 다르게
+  const fixT = A?.cat === 'top' || needTops.length > 0, fixB = MULTI && byA('bottom').length > 0;
+  const diffKey = fixT && fixB ? c => [c.o?.id, c.mid?.id, c.s?.id, c.in?.id].join('|') : fixT ? c => c.b.id : c => c.t.id;
 
   const stage1 = [];
   x.stage1 = true;   // v2.27: '혼자 입지 않기'는 아우터를 붙이는 2단계에서만 판단
   for (const t of topC) for (const inn of innerOptions(t, x.tops, wd)) for (const b of botC) {
+    if (needTops.length === 2 && !(needTops.includes(t) && needTops.includes(inn))) continue;   // v2.42 상의 두 벌이면 겹쳐 입기로
     const r = comboScore(x, t, inn, b, null, null); if (r) stage1.push(r);
   }
   x.stage1 = false;
@@ -2612,7 +2629,7 @@ function buildCombos(avoid = [], A = null) {
 
   const combos = [];
   for (const r of keep) for (const [o, mid] of oPairs) for (const s of shoeOpts) {
-    const c = comboScore(x, r.t, r.in, r.b, o, s, mid); if (c) combos.push(c);
+    const c = comboScore(x, r.t, r.in, r.b, o, s, mid); if (c && (!MULTI || hasAll(c))) combos.push(c);
   }
   combos.sort((p, q) => p.score - q.score);
   // 서로 다른 3안: 상의가 겹치지 않고, 하의+아우터가 똑같지 않게
@@ -2620,18 +2637,18 @@ function buildCombos(avoid = [], A = null) {
   // v2.28 (사용자: "구두·로퍼가 너무 자주", "비슷한 코디만 반복") 이미 고른 안과 겉옷·신발·하의가 같거나 가죽 구두가 또 나오면 점수를 조금 깎고 다시 고름
   const leather = sh => !!sh && (['구두', '로퍼', '부츠'].includes(sh.sub) || /더비|로퍼|옥스퍼드/.test(sh.memo || ''));
   const div = c => (picks.some(p => p.o && p.o === c.o) ? 1.5 : 0) + (picks.some(p => p.s && p.s === c.s) ? 1 : 0) + (leather(c.s) && picks.some(p => leather(p.s)) ? 1 : 0) + (picks.some(p => p.b === c.b) ? .8 : 0);
-  const okPick = c => picks.every(p => diffKey(p) !== diffKey(c) && !(p.b === c.b && p.o === c.o && p.t === c.t) && !(c.in && p.in === c.in));   // 같은 이너를 3안에 돌려 쓰지 않게
+  const okPick = c => picks.every(p => diffKey(p) !== diffKey(c) && !(p.b === c.b && p.o === c.o && p.t === c.t && (!MULTI || p.s === c.s)) && !(c.in && p.in === c.in && !AS.includes(c.in)));   // 같은 이너를 3안에 돌려 쓰지 않게
   const pool = combos.slice(0, 600);
   while (picks.length < 3) { let best = null, bv = Infinity; for (const c of pool) { if (!okPick(c)) continue; const v = c.score + div(c); if (v < bv) { bv = v; best = c; } if (c.score > bv) break; } if (!best) break; picks.push(best); }
-  for (const c of combos) { if (picks.length >= 3) break; if (!picks.includes(c) && picks.every(p => !(p.t === c.t && p.b === c.b && p.o === c.o && p.in === c.in && p.mid === c.mid))) picks.push(c); }
+  for (const c of combos) { if (picks.length >= 3) break; if (!picks.includes(c) && picks.every(p => !(p.t === c.t && p.b === c.b && p.o === c.o && p.in === c.in && p.mid === c.mid && (!MULTI || p.s === c.s)))) picks.push(c); }
   // v2.14: 3안이 전부 이너 레이어드면 1안은 깔끔한 한 겹으로 (실제 옷장 실험에서 36/36 레이어드)
-  if (!A && picks.length === 3 && picks.every(p => p.in)) {
+  if (!AS.length && picks.length === 3 && picks.every(p => p.in)) {
     const lim = picks[2].score + 4;
     const alt = combos.find(c => !c.in && c.score <= lim && picks.slice(0, 2).every(p => diffKey(p) !== diffKey(c)));
     if (alt) picks[2] = alt;
   }
   // v2.14: 코트 안 겹쳐 입기는 3안 중 1안까지 (고른 옷 모드·레이어드 자주 입어요 제외)
-  if (!A && !ls.get('likeLayer', false) && picks.filter(p => p.mid).length > 1) {
+  if (!AS.length && !ls.get('likeLayer', false) && picks.filter(p => p.mid).length > 1) {
     for (let k = picks.length - 1; k >= 0 && picks.filter(p => p.mid).length > 1; k--) {
       if (!picks[k].mid) continue;
       const others = picks.filter((_, j) => j !== k);
@@ -2640,14 +2657,14 @@ function buildCombos(avoid = [], A = null) {
     }
   }
   // 추구미를 켰으면 3안 중 1안은 추구미에 가장 가까운 안 (날씨는 지키는 범위에서: 점수가 3안째보다 6 이내)
-  if (state.useInspo && inspoProfile() && picks.length === 3 && !A) {
+  if (state.useInspo && inspoProfile() && picks.length === 3 && !AS.length) {
     const top = Math.max(...picks.map(p => p.insp || 0));
     const lim = picks[2].score + 6;
     const best = combos.filter(c => c.score <= lim && !picks.includes(c) && picks.slice(0, 2).every(p => diffKey(p) !== diffKey(c) && !(c.in && p.in === c.in))).sort((p, q) => (q.insp || 0) - (p.insp || 0))[0];
     if (best && (best.insp || 0) >= 3 && (best.insp || 0) > top + 1) picks[2] = best;
   }
   // v2.37 탐나요 ♥를 닮은 안이 하나도 없으면 3안 중 1안은 가장 닮은 안으로 (날씨는 지키는 범위에서: 3안째보다 6 이내)
-  if (state.useInspo && state.liked?.length && picks.length === 3 && !A && !picks.some(p => (p.lk || 0) >= 3.5)) {
+  if (state.useInspo && state.liked?.length && picks.length === 3 && !AS.length && !picks.some(p => (p.lk || 0) >= 3.5)) {
     const lim = picks[2].score + 6;
     const k0 = picks[2].insp >= 3 && picks[1].insp < 3 ? 1 : 2, others = picks.filter((_, j) => j !== k0);
     const best = combos.filter(c => (c.lk || 0) >= 3.5 && c.score <= lim && !picks.includes(c) && others.every(p => diffKey(p) !== diffKey(c) && !(c.in && p.in === c.in))).sort((p, q) => q.lk - p.lk || p.score - q.score)[0];
@@ -2655,7 +2672,7 @@ function buildCombos(avoid = [], A = null) {
   }
   // v2.40 추구미 사진 재현: 서로 다른 사진 2장을 내 옷장으로 따라 한 2안 + 기존 1안
   let recs = [];
-  if (!A && state.useInspo && state.looks?.length && combos.length) {
+  if (!AS.length && state.useInspo && state.looks?.length && combos.length) {
     const lim = combos[0].score + LOOK_TOL, cool = lookCool(), skipL = new Set(seenToday().looks);
     for (const r of state.looks) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
       c.lkey += (cool[r.id] || 0) - (r.liked ? 1.5 : 0); recs.push(c); }
@@ -2670,7 +2687,7 @@ function buildCombos(avoid = [], A = null) {
       picks.splice(0, picks.length, ...rp, ...[...reg, ...more].slice(0, 3 - rp.length));
     }
   }
-  picks.forEach(c => { addExtras(c, wd); pinExtra(c, A); });
+  picks.forEach(c => { addExtras(c, wd); AS.forEach(a => pinExtra(c, a)); });
   capTies(picks);
   // AI 스타일리스트용 후보: 점수 순 12개 (같은 상의는 2개까지(상의를 골랐으면 같은 하의), 똑같은 조합 제외)
   const cands = [...picks], perT2 = {};
@@ -2685,7 +2702,7 @@ function buildCombos(avoid = [], A = null) {
     for (const c of ins) { if (cands.filter(x => (x.insp || 0) >= 3).length >= 3) break; if (cands.some(p => p.t === c.t && p.b === c.b && p.o === c.o && p.in === c.in && p.mid === c.mid)) continue; cands.push(c); }
   }
   for (const c of recs) { if (cands.filter(z => z.look).length >= 6) break; if (!cands.includes(c) && !cands.some(p => p.t === c.t && p.b === c.b && p.o === c.o && p.in === c.in && p.mid === c.mid)) cands.push(c); }   // v2.40
-  state.candsA = A;
+  state.candsA = A0;
   state.cands = cands;
   state.lastCount = combos.length + stage1.length;
   return picks;
@@ -3275,7 +3292,8 @@ function addExtras(c, wd) {
 function reasons(c) {
   const L = learn();
   const wd = dayWeather(), band = bandFor(wd.feel + L.bias), out = [];
-  const pin = state.anchorId && [c.o, c.mid, c.t, c.in, c.b, c.s, c.bag, ...(c.acc || [])].find(i => i && i.id === state.anchorId);
+  const pin = state.anchorId && (state.anchorIds || []).length < 2 && [c.o, c.mid, c.t, c.in, c.b, c.s, c.bag, ...(c.acc || [])].find(i => i && i.id === state.anchorId);
+  if ((state.anchorIds || []).length > 1) out.push('고른 ' + anchorItems().length + '벌(' + anchorItems().map(shortName).join(', ') + ')을 다 넣어서 짰어요');   // v2.42
   if (pin) {
     const off = ['top', 'bottom'].includes(pin.cat) ? dist(pin.cat === 'top' ? layeredWarmth(c.t, c.in) : pin.warmth, pin.cat === 'top' ? band.top : band.bottom) : 0;
     out.push('고른 ' + pin.color + ' ' + josa(pin.sub, '을', '를') + ' 중심으로 짰어요' + (off ? ' (오늘 기온엔 ' + ((pin.cat === 'top' ? layeredWarmth(c.t, c.in) : pin.warmth) > (pin.cat === 'top' ? band.top : band.bottom)[1] ? '조금 두꺼운' : '조금 얇은') + ' 편이에요)' : ''));
@@ -3524,7 +3542,7 @@ function renderOutfit() {
   const A = state.anchorId && state.items.find(i => i.id === state.anchorId);
   const rns = ruleNotes(state.combos), labs = rns.map(n => n.key), ck = state.pick % state.combos.length;
   box.innerHTML =
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 class="ttl">' + (A ? esc(A.color + ' ' + A.sub) + ' 코디' : dayW + '의 추천') + '</h2>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 class="ttl">' + (A ? esc((state.anchorIds || []).length > 1 ? '고른 ' + state.anchorIds.length + '벌' : A.color + ' ' + A.sub) + ' 코디' : dayW + '의 추천') + '</h2>' +
     '<button class="head-btn" id="refreshBtn" style="flex:none">새로고침</button></div>' +
     ((() => { const m = [worn ? '<button class="mini-btn" id="backWorn">' + dayW + '의 착장</button>' : '', A ? '<button class="mini-btn" id="anchorOff">원래 추천으로</button>' : '', '<button class="mini-btn" id="pickSelf">직접 고르기</button>', '<button class="mini-btn" id="updImport">업데이트 가져오기</button>', planNote()].filter(Boolean);
       return m.length ? '<div class="minirow plan-note">' + m.join('') + '</div>' : ''; })()) +
@@ -3939,11 +3957,11 @@ function openPickFb(k) {
 function replacePick(k) {
   const old = state.combos[k], others = state.combos.filter((_, j) => j !== k);
   const key = c => [c.t.id, c.b.id, c.o?.id || ''].join('|'), taken = new Set([...others, old].map(key));
-  const A = state.anchorId && state.items.find(i => i.id === state.anchorId);
+  const A = anchorArg();
   const cands = buildCombos([old.t.id, old.b.id, ...others.map(c => c.t.id)], A || null).filter(c => !taken.has(key(c)) && !others.some(o => o.t.id === c.t.id && o.b.id === c.b.id));
   const nc = cands.find(c => !others.some(o => o.o && c.o && o.o.id === c.o.id)) || cands[0];
   if (!nc) return false;
-  if (A) pinExtra(nc, A);
+  if (A) (Array.isArray(A) ? A : [A]).forEach(a => pinExtra(nc, a));
   state.combos[k] = nc; state.pick = k; state.selItem = null; state.undo = null; savePicks();
   return true;
 }
@@ -4264,7 +4282,7 @@ function renderCloset() {
   $('closetSort').value = ls.get('closetSort', 'new');
   $('closetGrid').innerHTML = list.length
     ? '<div class="grid">' + list.map(i =>
-        '<button class="item' + (i.stored ? ' stored' : '') + (state.shotPick?.has(i.id) ? ' picked' : '') + '" data-id="' + esc(i.id) + '"><img src="' + pic(i) + '" alt="" loading="lazy" style="' + (isCut(i) ? 'object-fit:contain;padding:8px;background:#f7f6f3' : '') + '">' + (i.review ? '<span class="badge">확인</span>' : i.stored ? '<span class="badge st">보관</span>' : i.basic ? '<span class="badge st">기본</span>' : '') +
+        '<button class="item' + (i.stored ? ' stored' : '') + (state.shotPick?.has(i.id) || state.multiPick?.includes(i.id) ? ' picked' : '') + '" data-id="' + esc(i.id) + '"><img src="' + pic(i) + '" alt="" loading="lazy" style="' + (isCut(i) ? 'object-fit:contain;padding:8px;background:#f7f6f3' : '') + '">' + (i.review ? '<span class="badge">확인</span>' : i.stored ? '<span class="badge st">보관</span>' : i.basic ? '<span class="badge st">기본</span>' : '') +
         '<div class="meta"><span class="dot" style="background:' + colorOf(i.color)[1] + '"></span><span class="t">' + esc(i.sub) + '</span>' +
         (['bag', 'acc'].includes(i.cat) ? '' : '<span class="warm">' + '●'.repeat(i.warmth) + '</span>') + '</div></button>').join('') + '</div>'
     : '<div class="card empty-box"><p class="muted">아직 등록한 옷이 없어요.<br>오른쪽 아래 버튼으로 추가해 보세요.</p></div>';
@@ -5319,26 +5337,27 @@ function planFor(force, avoid = []) {
   const plans = ls.get('plans', {});
   if (plans[date] && plans[date].ver !== ALGO_VER) {
     const old = plans[date];
-    plans[date] = old.anchor ? { key, picks: [], at: Date.now(), ver: ALGO_VER, anchor: { id: old.anchor.id, picks: [] } } : undefined;
+    plans[date] = old.anchor ? { key, picks: [], at: Date.now(), ver: ALGO_VER, anchor: { id: old.anchor.id, ids: old.anchor.ids, picks: [] } } : undefined;
     if (!plans[date]) delete plans[date];
     ls.set('plans', plans);
   }
   const pl = plans[date];
   const once = !!state.aiOnce; state.aiOnce = false;
   const allowAI = aiPickOn() && aiKey() && (once || !pl || !(pl.picks || []).length);
-  const A = pl?.anchor ? state.items.find(i => i.id === pl.anchor.id) : null;
-  state.anchorId = A ? A.id : null;
+  const AS = pl?.anchor ? (pl.anchor.ids || [pl.anchor.id]).map(id => state.items.find(i => i.id === id)).filter(Boolean) : [];
+  const A = AS[0] || null;
+  state.anchorId = A ? A.id : null; state.anchorIds = AS.map(i => i.id);
   if (A) {
     if (!force && pl.anchor.picks?.length) {
-      const combos = rebuildPicks(pl.anchor.picks, date, A.id);
-      combos.forEach(c => pinExtra(c, A));
+      const combos = rebuildPicks(pl.anchor.picks, date, A.id).filter(c => AS.every(a => !['top', 'bottom', 'outer', 'shoes'].includes(a.cat) || [c.t, c.in, c.mid, c.o, c.b, c.s].includes(a)));
+      combos.forEach(c => AS.forEach(a => pinExtra(c, a)));
       if (combos.length) { state.planAt = pl.anchor.at; state.planAi = !!pl.anchor.ai; return combos; }
     }
-    const fresh = buildCombos(avoid, A);
-    pl.anchor = { id: A.id, picks: fresh.map(obIds), at: Date.now() }; pl.ver = ALGO_VER;
+    const fresh = buildCombos(avoid, AS.length > 1 ? AS : A);
+    pl.anchor = { id: A.id, ids: AS.map(i => i.id), picks: fresh.map(obIds), at: Date.now() }; pl.ver = ALGO_VER;
     ls.set('plans', plans);
     state.planAt = pl.anchor.at; state.planAi = false;
-    if (fresh.length && aiPickOn() && aiKey() && once) setTimeout(() => aiStylist(date, key, A.id), 0);   // 고른 옷 모드는 사용자가 확인했을 때만
+    if (fresh.length && aiPickOn() && aiKey() && once && AS.length === 1) setTimeout(() => aiStylist(date, key, A.id), 0);   // 고른 옷 모드는 사용자가 확인했을 때만
     return fresh;
   }
   if (pl && pl.anchor) { delete pl.anchor; ls.set('plans', plans); }   // 고른 옷이 지워졌으면 원래대로
@@ -5357,16 +5376,21 @@ function planFor(force, avoid = []) {
   }
   return fresh;
 }
-// 이 옷으로 코디하기 (옷장·오늘 탭에서)
-function startAnchor(id) {
+// 이 옷으로 코디하기 (옷장·오늘 탭에서). v2.42 여러 벌이면 ids
+const anchorItems = () => (state.anchorIds || []).map(id => state.items.find(i => i.id === id)).filter(Boolean);
+const anchorArg = () => { const a = anchorItems(); return a.length > 1 ? a : a[0] || null; };
+const anchorName = () => { const a = anchorItems(); return a.length > 1 ? a.map(shortName).join(' + ') : a[0] ? a[0].color + ' ' + a[0].sub : ''; };
+function startAnchor(idOrIds) {
+  const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds], id = ids[0];
   const date = todayStr(state.day), plans = ls.get('plans', {});
   const key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
-  plans[date] = { ...(plans[date] || { key, picks: [], at: Date.now(), ver: ALGO_VER }), anchor: { id, picks: [] } };
+  plans[date] = { ...(plans[date] || { key, picks: [], at: Date.now(), ver: ALGO_VER }), anchor: { id, ids, picks: [] } };
   ls.set('plans', plans);
   state.showAlt = true; state.selItem = null;
   computeLearn(); state.combos = planFor(false); state.pick = 0; renderAll();
   document.querySelector('.tab[data-page="p-today"]').click();
   const it = state.items.find(i => i.id === id);
+  if (ids.length > 1) { toast(state.combos.length ? '고른 ' + ids.length + '벌로 코디 ' + state.combos.length + '가지를 만들었어요' : '이 옷들로는 오늘 날씨에 맞는 조합을 못 만들었어요'); return; }
   toast(state.combos.length ? (it ? it.color + ' ' + it.sub : '고른 옷') + '로 코디 ' + state.combos.length + '가지를 만들었어요' : '이 옷으로는 조합을 못 만들었어요');
 }
 function stopAnchor() {
@@ -5451,7 +5475,37 @@ $('anchorBtn').onclick = () => { const id = draft.id; closeSheet(); startAnchor(
 $('catSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.filter = b.dataset.cat; renderCloset(); };
 $('closetGrid').onclick = e => { const b = e.target.closest('.item'); if (!b) return;
   if (state.shotPick) { const id = b.dataset.id; state.shotPick.has(id) ? state.shotPick.delete(id) : state.shotPick.add(id); b.classList.toggle('picked', state.shotPick.has(id)); drawShotBar(); return; }
+  if (state.multiPick) { const id = b.dataset.id, mp = state.multiPick, k = mp.indexOf(id);   // v2.42
+    if (k >= 0) mp.splice(k, 1); else if (mp.length >= MULTI_MAX) { toast(MULTI_MAX + '벌까지 고를 수 있어요'); return; } else mp.push(id);
+    b.classList.toggle('picked', mp.includes(id)); drawMultiBar(); return; }
   openDetail(state.items.find(i => i.id === b.dataset.id)); };
+/* v2.42 여러 벌 골라 코디 (사용자: "몇 가지 골라서도 이걸로 코디하기 누를 수 있으면")
+   고른 것: 옷장 탭에서 체크 / 같이 못 입으면 이유 알려 주고 다시 고르기 / 3벌까지 */
+const MULTI_MAX = 3;
+function multiProblem(items) {
+  const by = c => items.filter(i => i.cat === c), tops = by('top'), outs = by('outer');
+  if (by('bottom').length > 1) return '바지는 하나만 골라 주세요';
+  if (by('shoes').length > 1) return '신발은 한 켤레만 골라 주세요';
+  if (by('bag').length > 1) return '가방은 하나만 골라 주세요';
+  if (tops.length > 2) return '상의는 두 벌까지만 겹쳐 입을 수 있어요';
+  if (tops.length === 2) { const [a, b] = tops;
+    if (!layerAllowed(a, b) && !layerAllowed(b, a)) {
+      if (isCollared(a) && isCollared(b)) return '카라 위에 카라는 안 입어요. 상의 하나는 카라 없는 걸로 골라 주세요';
+      if (isKnit(a) && isKnit(b)) return '니트 안에 니트는 안 입어요. 하나는 셔츠나 티로 골라 주세요';
+      return shortName(a) + '랑 ' + shortName(b) + '는 겹쳐 입는 조합이 아니에요'; } }
+  if (outs.length === 2) { const [a, b] = outs; if (!midOk(a, b) && !midOk(b, a)) return '두 아우터는 겹쳐 입을 수 없어요. 코트나 패딩 안에 가디건, 셔츠자켓 같은 얇은 아우터만 돼요'; }
+  for (const o of outs) for (const t of tops) if (collarClash(o, t, null)) return shortName(o) + ' 안에 카라 있는 ' + shortName(t) + '는 안 입어요 (카라 위에 카라)';
+  if (outs.length === 2 && tops.some(t => outs.some(o => collarClash(o, t, null)))) return '카라 위에 카라는 안 입어요';
+  return '';
+}
+function drawMultiBar() {
+  const on = !!state.multiPick; $('multiBar').hidden = !on; $('addBtn').style.display = on || state.shotPick ? 'none' : '';
+  if (!on) return;
+  const its = state.multiPick.map(id => state.items.find(i => i.id === id)).filter(Boolean), why = multiProblem(its);
+  $('multiText').innerHTML = its.length ? '<b>' + its.length + '벌</b> 골랐어요: ' + esc(its.map(shortName).join(', ')) + (why ? '<div style="color:var(--accent);margin-top:4px">' + esc(why) + '</div>' : '') : '같이 입을 옷을 눌러 주세요. ' + MULTI_MAX + '벌까지 고를 수 있어요';
+  $('multiRun').disabled = !its.length || !!why;
+  $('multiRun').textContent = its.length ? (state.day ? '내일' : '오늘') + '은 이걸로 코디하기 (' + its.length + '벌)' : '이걸로 코디하기';
+}
 // 상품컷: 옷장에서 여러 벌 골라서 한 번에
 function drawShotBar() {
   const on = !!state.shotPick; $('shotBar').hidden = !on; $('addBtn').style.display = on ? 'none' : '';
@@ -5462,9 +5516,23 @@ function drawShotBar() {
 }
 $('shotPickBtn').onclick = () => {
   if (!gemKey()) { toast('설정 → 상품컷 만들기에 Gemini 키를 먼저 넣어 주세요'); return; }
+  state.multiPick = null; drawMultiBar();
   state.shotPick = new Set(); renderCloset(); drawShotBar();
 };
 $('shotCancel').onclick = () => { state.shotPick = null; renderCloset(); drawShotBar(); };
+$('multiBtn').onclick = () => { state.shotPick = null; drawShotBar(); state.multiPick = []; renderCloset(); drawMultiBar(); };
+$('multiCancel').onclick = () => { state.multiPick = null; renderCloset(); drawMultiBar(); };
+$('multiRun').onclick = () => {
+  const ids = [...(state.multiPick || [])], its = ids.map(id => state.items.find(i => i.id === id)).filter(Boolean), why = multiProblem(its);
+  if (!ids.length) return; if (why) { toast(why); return; }
+  const keep = state.combos; state.multiPick = null; renderCloset(); drawMultiBar();
+  startAnchor(ids.length > 1 ? ids : ids[0]);
+  if (ids.length > 1 && !state.combos.length) {   // 못 만들었으면 원래 추천으로 되돌리고 고르던 화면으로
+    stopAnchor(); state.combos = keep && keep.length ? keep : state.combos;
+    document.querySelector('.tab[data-page="p-closet"]').click(); state.multiPick = ids; renderCloset(); drawMultiBar();
+    $('multiText').innerHTML += '<div style="color:var(--accent);margin-top:4px">이 조합으로는 오늘 날씨에 맞는 코디를 못 만들었어요. 한 벌을 바꿔 보세요</div>';
+  }
+};
 $('shotAll').onclick = () => { const vis = [...document.querySelectorAll('#closetGrid .item')].map(b => b.dataset.id).filter(id => !state.items.find(i => i.id === id)?.basic);
   const all = vis.every(id => state.shotPick.has(id)); vis.forEach(id => all ? state.shotPick.delete(id) : state.shotPick.add(id)); renderCloset(); drawShotBar(); };
 $('shotRun').onclick = async () => {
@@ -5786,7 +5854,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.41';
+const APP_VER = '2.42';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
