@@ -249,6 +249,8 @@ input[type=number]{width:100%;min-height:46px;border-radius:12px;border:1px soli
 .lkrow span{font-size:13px;display:flex;flex-direction:column}
 .lkrow small{color:var(--sub);font-size:12px}
 .buyc .bn .bu{display:block;font-size:11px;font-weight:600;opacity:.9;margin-top:2px}
+.findl{display:flex;flex-direction:column;gap:6px;text-align:left}.findr{display:flex;align-items:center;gap:6px}.findr span{flex:1;font-size:13px;line-height:1.35}.findr a{flex:none;text-decoration:none;color:inherit}
+#lkView .panel{max-height:92vh;overflow:auto}
 .panel{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + var(--bottom))}
 .panel h2{font-size:20px}
 .photo-pick{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:4/3;border:2px dashed var(--line);border-radius:18px;background:var(--card);overflow:hidden;color:var(--sub);padding:0}
@@ -540,7 +542,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.42</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.43</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2263,13 +2265,54 @@ async function loadLiked() {
     state.likedNoNote = all.filter(x => x.liked && !x.note).length;
   } catch { state.liked = []; }
 }
+/* v2.43 사진 속 옷 바로 찾기 (사용자: "swiftaix 인스타처럼 바로바로 옷을 찾아주는 기능". 고른 것: 사진 속 옷 바로 찾기 / 무신사·29CM / 추구미 사진 누르면)
+   사진 설명(조각마다 색·종류, 괄호 속 상품명)으로 검색어를 만들어 무신사(남성)·29CM 검색 결과를 바로 엶. 설명 없는 사진은 AI(폰의 키)로 한 번 읽어 r.find에 저장 */
+const FIND_TOOL = { name: 'find_items', description: '사진 속 남자 코디의 옷을 조각마다 검색어로', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: {
+  label: { type: 'string', description: '보이는 대로 짧게. 예: 블랙 울 싱글 코트' }, query: { type: 'string', description: '쇼핑몰 검색어. 색 + 소재·디테일 + 종류, 남자 옷 기준. 로고·라벨이 보일 때만 브랜드' } }, required: ['label', 'query'] } } }, required: ['items'] } };
+const FIND_SHOPS = [['무신사', q => 'https://www.musinsa.com/search/goods?keyword=' + encodeURIComponent(q) + '&gf=M'], ['29CM', (q, prod) => 'https://www.29cm.co.kr/store/search?keyword=' + encodeURIComponent(prod ? q : '남자 ' + q)]];
+function findRows(r) {
+  if (r.find?.length) return r.find.map(x => ({ label: x.label, q: x.query }));
+  const note = r.note || ''; if (!note) return [];
+  const rows = []; let cut = -1, inner = '';
+  if (/\)\s*$/.test(note)) { let dep = 0; for (let k = note.trimEnd().length - 1; k >= 0; k--) { const ch = note[k]; if (ch === ')') dep++; else if (ch === '(' && !--dep) { cut = k; break; } }   // 끝 괄호와 짝인 여는 괄호 (상품명 안에 괄호가 또 있어도)
+    if (cut >= 0) inner = note.slice(cut + 1, note.trimEnd().length - 1); }
+  if (inner && (/\d/.test(inner) || /[A-Za-z]/.test(inner))) {   // 괄호 속 상품명 (가격·할인율은 빼고)
+    for (const one of inner.split(/\s\/\s|,\s(?=[가-힣A-Za-z])/)) { const q = one.replace(/\d{1,3}(,\d{3})+원|\d+%|\d+원/g, '').replace(/\s+/g, ' ').trim(); if (q.length > 3) rows.push({ label: '사진 속 상품: ' + q, q, prod: true }); }
+  } else cut = -1;
+  const body = (cut >= 0 ? note.slice(0, cut) : note).replace(/\s(안|위)\s/g, ' + ');
+  for (const p of lkParts(body)) { if (p.kind === 'tie') continue;
+    const q = p.txt.replace(/(열고|열어서|안에|위에|밑단|살짝|레이어드|입고|걸치고)/g, ' ').replace(/\s+/g, ' ').trim(); if (q.length >= 2 && !rows.some(x => x.q === q)) rows.push({ label: q, q }); }
+  return rows;
+}
+function findHtml(r) {
+  const rows = findRows(r);
+  if (!rows.length) return aiKey() ? '<button class="btn" id="findAI">AI로 사진 속 옷 읽기 · 3원 안팎</button>' : '<div class="small muted">이 사진은 설명이 아직 없어요. 밤 백업 때 Claude가 설명을 달면 찾을 수 있어요</div>';
+  return '<div class="sec" style="text-align:left">이 옷 찾기</div><div class="findl">' + rows.map(x => '<div class="findr"><span>' + esc(x.label) + '</span>' +
+    FIND_SHOPS.map(([n, u]) => '<a class="mini-btn" href="' + esc(u(x.q, x.prod)) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>').join('') + '</div>';
+}
+async function findByAI(r, btn) {
+  btn.disabled = true; btn.textContent = 'AI가 사진을 보는 중…';
+  try {
+    const v = await callClaude({ system: '사진 속 남자 코디에서 보이는 옷(아우터, 상의, 이너, 바지, 신발, 눈에 띄는 소품)을 조각마다 나눠 한국 쇼핑몰 검색어로 적어. 얼굴이나 사람에 대해서는 쓰지 마.', tool: FIND_TOOL, maxTokens: 500,
+      content: [imgPart(await shrinkForAI(r.photo)), { type: 'text', text: '이 사진 속 옷을 찾을 검색어를 만들어 줘.' }] });
+    r.find = (v.items || []).filter(x => x.query).slice(0, 8);
+    const rec = (await dbAll('inspo')).find(x => x.id === r.id); if (rec) { rec.find = r.find; await dbPut('inspo', rec); }
+    openLiked(r.id);
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = '다시 시도'; }
+}
+async function openInspoPhoto(id) {   // 추구미 보드에서 사진 누르면
+  const r = (state.looks || []).find(x => x.id === id) || (await dbAll('inspo')).find(x => x.id === id); if (!r) return;
+  state.inspoView = r; openLiked(id);
+}
 function openLiked(id, c) {
-  const r = (state.looks || []).find(x => x.id === id) || (state.liked || []).find(x => x.id === id); if (!r) return;
-  let d = $('lkView'); if (!d) { d = document.createElement('div'); d.id = 'lkView'; d.className = 'sheet'; document.body.appendChild(d); d.onclick = () => d.classList.remove('on'); }
+  const r = (state.looks || []).find(x => x.id === id) || (state.liked || []).find(x => x.id === id) || (state.inspoView?.id === id ? state.inspoView : null); if (!r) return;
+  let d = $('lkView'); if (!d) { d = document.createElement('div'); d.id = 'lkView'; d.className = 'sheet'; document.body.appendChild(d); }
   const m = c && c.look === r ? lookMatch(c, r) : null;   // v2.40 사진 조각 → 내 옷
   const rows = m ? m.map.map(([p, it]) => '<li>' + esc(p.txt) + ' → ' + esc(lookName(it)) + '</li>').join('') : '';
-  d.innerHTML = '<div class="panel stack" style="text-align:center"><img src="' + r.photo + '" alt="" style="width:100%;max-height:60vh;object-fit:contain;border-radius:14px"><div class="small">' + (r.liked ? '♥ ' : '') + esc(r.note) + '</div>' +
-    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + '<button class="btn">닫기</button></div>';
+  d.innerHTML = '<div class="panel stack" style="text-align:center"><img src="' + r.photo + '" alt="" style="width:100%;max-height:55vh;object-fit:contain;border-radius:14px"><div class="small">' + (r.liked ? '♥ ' : '') + esc(r.note || '') + '</div>' +
+    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + findHtml(r) + '<button class="btn" id="lkClose">닫기</button></div>';
+  d.onclick = e => { if (e.target === d || e.target.id === 'lkClose') d.classList.remove('on'); };   // v2.43 링크·버튼 눌러도 안 닫히게
+  if ($('findAI')) $('findAI').onclick = e => findByAI(r, e.target);
   d.classList.add('on');
 }
 
@@ -5712,7 +5755,8 @@ $('inspoFile').onchange = async e => {
   if (fs.length > room) toast('10장까지만 넣었어요');
   renderInspo();
 };
-$('inspoGrid').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }
+$('inspoGrid').onclick = async e => { const b = e.target.closest('button');
+  if (!b) { const im = e.target.closest('.ins img'); const id = im?.parentElement.querySelector('button[data-id]')?.dataset.id; if (id) openInspoPhoto(id); return; }   // v2.43 if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }
   if (b.dataset.like) { const r = (await dbAll('inspo')).find(x => x.id === b.dataset.like); if (r) { r.liked = !r.liked; await dbPut('inspo', r); await loadLiked();
       toast(!r.liked ? '탐나요 표시를 뺐어요' : r.note ? '탐나요 표시했어요. 다음 추천부터 이 사진이랑 닮은 코디를 더 자주 골라요' : '탐나요 표시했어요. 이 사진은 설명이 없어서 밤 백업 때 Claude가 설명을 달면 추천에 들어가요'); } renderInspo(); return; }
   await dbDel('inspo', b.dataset.id); renderInspo(); };
@@ -5854,7 +5898,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.42';
+const APP_VER = '2.43';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
