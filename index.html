@@ -544,7 +544,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.48</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.49</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -966,7 +966,9 @@ const todayStr = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() +
 const daysSince = d => d ? Math.floor((new Date(todayStr()) - new Date(d)) / 86400000) : Infinity;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
-const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+// v2.49 속도: 추천 계산 중 수천 번 읽는 값(추구미 정리, 핏 취향, 몸 정보)은 한 번만 풀어서 기억. 쓰는 건 전부 ls.set을 거쳐서 같이 바뀜
+const LS_HOT = new Set(['inspo', 'prefFit', 'body']), LS_C = {};
+const ls = { get(k, d) { if (LS_HOT.has(k) && k in LS_C) return LS_C[k] ?? d; try { const v = JSON.parse(localStorage.getItem(k)); if (LS_HOT.has(k)) LS_C[k] = v; return v ?? d; } catch { return d; } }, set(k, v) { if (LS_HOT.has(k)) LS_C[k] = v == null ? null : JSON.parse(JSON.stringify(v)); try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 state.view = 'board';   // 마네킹 보기는 v1.9에서 뺌 (사용자 요청)
 state.useInspo = ls.get('useInspo', true); // 추구미를 추천에 반영할지
 
@@ -1099,9 +1101,10 @@ async function photoStats(src) {
 async function updateReal(it) {
   if (!isCut(it) || it.color === '패턴') { delete it.real; return; }
   const st = await photoStats(pic(it)).catch(() => null);
-  if (!st) { it.real = { key: imgKey(it), off: true }; return; }   // 못 읽으면 다시 시도하지 않게 표시만
+  if (!st) { it.real = { key: imgKey(it), off: true }; forgetColor(it); return; }   // 못 읽으면 다시 시도하지 않게 표시만
   const nameL = hsl(colorOf(it.color)[1])?.l;
   it.real = { h: st.real.h, s: st.real.s, l: st.real.l, hex: st.real.hex, key: imgKey(it), off: nameL != null && Math.abs(st.real.l - nameL) > 30 };
+  forgetColor(it);
 }
 // 백그라운드: 보정본·실제 색이 없는 옷을 한 벌씩 채움. AI가 조명을 안 본 옷은 하얗게 날아간 비율로 자동 보정
 let photoBusy = false;
@@ -1506,6 +1509,10 @@ function withDerived(w) {
    가산: 톤온톤(같은 계열 색을 밝기만 다르게), 검증된 클래식 조합
    감점: 포인트 컬러 여러 개, 부딪히는 색, 무늬 옷 2개 이상, 전체가 너무 어두움 */
 function hsl(hex) {
+  if (HSL_MEMO.has(hex)) { const m = HSL_MEMO.get(hex); return m && { ...m }; }
+  const v = hsl0(hex); HSL_MEMO.set(hex, v); return v && { ...v };
+}
+function hsl0(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return null;
   const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
@@ -1518,9 +1525,12 @@ function hsl(hex) {
   return { h, s: sat * 100, l: l * 100 };
 }
 // 실제 색(사진) 우선, 없으면 색 이름의 대표색
-const realOk = it => it.real && !it.real.off && it.real.key === imgKey(it) ? it.real : null;
+/* v2.49 속도: 옷 하나의 색 계산은 한 번만 (옷을 고치면 state.items가 새 객체라 자동으로 다시 계산) */
+const RO_MEMO = new WeakMap(), HEX_MEMO = new WeakMap(), THEX_MEMO = new WeakMap(), HSL_MEMO = new Map();
+const forgetColor = it => { RO_MEMO.delete(it); HEX_MEMO.delete(it); THEX_MEMO.delete(it); };   // 같은 옷 객체의 색을 바꿀 때
+const realOk = it => { if (!it) return null; if (RO_MEMO.has(it)) return RO_MEMO.get(it); const r = it.real && !it.real.off && it.real.key === imgKey(it) ? it.real : null; RO_MEMO.set(it, r); return r; };
 const realHSL = it => (it.pick?.hex && hsl(it.pick.hex)) || realOk(it) || hsl(colorOf(it.color)[1]);   // v2.46 스포이트로 찍은 색 우선
-const itemHex = it => { if (!it || it.color === '패턴') return null; const h = it.pick?.hex || realOk(it)?.hex || colorOf(it.color)[1]; return /^#[0-9a-f]{6}$/i.test(h) ? h : null; };
+const itemHex = it => { if (!it || it.color === '패턴') return null; if (HEX_MEMO.has(it)) return HEX_MEMO.get(it); const h0 = it.pick?.hex || realOk(it)?.hex || colorOf(it.color)[1], h = /^#[0-9a-f]{6}$/i.test(h0) ? h0 : null; HEX_MEMO.set(it, h); return h; };
 /* v2.46 실제 색으로 색 조합 비교 (사용자: "옷장 색깔별로 대표 컬러를 포인터로 찍어서 rgb 저장, 내가 좋아하던 색 조합이랑 비교")
    고른 것: 옷 상세에서 사진 눌러 스포이트 / 비교 대상: 추구미 사진 색(조각마다 사진에서 뽑은 RGB), 좋았어요 착장, 저장된 색 조합표 / 추천 점수 + 근거, 살까 말까
    거리: CIELAB ΔE (사람 눈 기준 색 차이). 위(겉)·바지는 1, 겉옷 안 상의는 0.5 비중. 평균 ΔE 0 → 100%, 40 → 0% */
@@ -1530,24 +1540,28 @@ function labOf(hex) { if (LAB[hex]) return LAB[hex]; const c = [1, 3, 5].map(i =
   return (LAB[hex] = [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))]); }
 const dE = (a, b) => { const p = labOf(a), q = labOf(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 let csMemo = null;
+let CM_MEMO = new Map();
 function colorSets() {
-  const key = (state.looks || []).length + '|' + (state.looks || []).filter(r => r.tags?.rgb).length + '|' + state.logs.filter(l => l.fb?.rating === 'good').length + '|' + state.items.map(i => (i.pick?.hex || '') + (realOk(i)?.hex || '')).join('');
-  if (csMemo && csMemo.key === key) return csMemo.sets;
+  if (csMemo && csMemo.items === state.items && csMemo.looks === state.looks && csMemo.logs === state.logs && csMemo.n === state.logs.length) return csMemo.sets;   // v2.49 배열이 그대로면 그대로
+  CM_MEMO = new Map();
   const sets = [], by = Object.fromEntries(state.items.map(i => [i.id, i]));
   for (const r of state.looks || []) { const c = r.tags?.rgb; if (c?.u && c?.b) sets.push({ src: 'inspo', u: c.u, t: c.t || null, b: c.b, ref: r }); }
   for (const l of state.logs.filter(l => l.fb?.rating === 'good')) { const ro = l.combo ? { o: by[l.combo.o], t: by[l.combo.t], b: by[l.combo.b] } : rolesOf(l.ids); const U = itemHex(ro.o || ro.t), B = itemHex(ro.b); if (U && B) sets.push({ src: 'log', u: U, t: ro.o ? itemHex(ro.t) : null, b: B, ref: l }); }
   for (const [top, bots] of Object.entries(COLOR_GOOD)) { const U = colorOf(top)[1]; if (!/^#/.test(U)) continue; for (const bn of bots) { const B = colorOf(bn)[1]; if (/^#/.test(B)) sets.push({ src: 'table', u: U, t: null, b: B, ref: top + ' × ' + bn }); } }
-  csMemo = { key, sets }; return sets;
+  for (const st of sets) { st.lu = labOf(st.u); st.lb = labOf(st.b); st.lt = st.t ? labOf(st.t) : null; }
+  csMemo = { items: state.items, looks: state.looks, logs: state.logs, n: state.logs.length, sets }; return sets;
 }
+const dL = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 function colorMatch(c) {
   const U = itemHex(c.o || c.t), T = c.o ? itemHex(c.t) : null, B = itemHex(c.b); if (!U || !B) return null;
-  const best = {};
-  for (const st of colorSets()) { if (st.src === 'inspo' && !state.useInspo) continue;
-    const w = T && st.t ? .5 : 0, d = (dE(U, st.u) + dE(B, st.b) + (w ? w * dE(T, st.t) : 0)) / (2 + w), sim = Math.max(0, 1 - d / 40);
+  const sets = colorSets(), mk = U + (T || '') + B + (state.useInspo ? 1 : 0); if (CM_MEMO.has(mk)) return CM_MEMO.get(mk);   // v2.49 같은 색 조합은 한 번만
+  const lU = labOf(U), lB = labOf(B), lT = T ? labOf(T) : null, best = {};
+  for (const st of sets) { if (st.src === 'inspo' && !state.useInspo) continue;
+    const w = lT && st.lt ? .5 : 0, d = (dL(lU, st.lu) + dL(lB, st.lb) + (w ? w * dL(lT, st.lt) : 0)) / (2 + w), sim = Math.max(0, 1 - d / 40);
     if (!best[st.src] || sim > best[st.src].sim) best[st.src] = { sim, st }; }
   const W = { inspo: 1.6, log: 1.0, table: .6 }; let v = 0, top = null;
   for (const [k, x] of Object.entries(best)) { v += W[k] * Math.max(0, (x.sim - .6) / .4); if (!top || x.sim * W[k] > top.sim * W[top.st.src]) top = x; }
-  return { v, top, best };
+  const res = { v, top, best }; CM_MEMO.set(mk, res); return res;
 }
 function colorLine(m) {
   if (!m?.top || m.top.sim < .8) return '';
@@ -1576,8 +1590,9 @@ const COOL_STRONG = ['블루', '딥블루', '스카이블루', '소라', '데님
 /* v2.47 색 규칙을 이름 대신 숫자로 (사용자: "다른 색 규칙도 숫자로". 고른 것: 색 조합표, 포인트색·무채색, 따뜻한·차가운 톤, 톤온톤·같은 계열 전부 / 전후 3안 비교)
    색은 직접 찍은 색 > 사진에서 읽은 색 > 색 이름 기본값. 청바지는 직접 안 찍었으면 워싱 이름 색(사진이 어둡게 나와서, v2.30) */
 const realNum = it => it?.pick?.hex ? { ...hsl(it.pick.hex), hex: it.pick.hex } : realOk(it);
-const tableHex = it => !it ? null : it.cat === 'bottom' && isDenim(it) && !it.pick ? colorOf(bottomKeys(it)[0])[1] : itemHex(it);
-const hslT = it => { const h = tableHex(it); return h ? hsl(h) : null; };
+const tableHex = it => { if (!it) return null; if (THEX_MEMO.has(it)) return THEX_MEMO.get(it); const h = it.cat === 'bottom' && isDenim(it) && !it.pick ? colorOf(bottomKeys(it)[0])[1] : itemHex(it); THEX_MEMO.set(it, h); return h; };
+const hslT = it => { const h = tableHex(it); return h ? hslR(h) : null; };
+const hslR = hex => { if (!HSL_MEMO.has(hex)) HSL_MEMO.set(hex, hsl0(hex)); return HSL_MEMO.get(hex); };   // 읽기 전용(복사 안 함)
 const chromaNum = it => chromaOf(hslT(it));
 const denimBot = it => it.cat === 'bottom' && isDenim(it);
 // 포인트색: 선명도 24 이상 (네이비·차콜·카키·브라운처럼 가라앉은 색은 기본색), 청바지는 늘 기본색
@@ -1591,7 +1606,7 @@ const CLASSIC = [['네이비', '베이지', '네이비·베이지 클래식'], [
   ['그레이', '네이비', '그레이·네이비 차분한 조합'], ['브라운', '베이지', '브라운·베이지 어스톤'], ['데님', '화이트', '데님·화이트 기본 조합'],
   ['카키', '베이지', '카키·베이지 밀리터리 톤'], ['차콜', '네이비', '차콜·네이비 시크 조합'], ['블랙', '그레이', '블랙·그레이 모노톤'], ['데님', '베이지', '데님·베이지 캐주얼']];
 const CLASH_NUM = { '레드': h => (h.h >= 345 || h.h < 15) && h.l < 60, '그린': h => h.h >= 85 && h.h < 165, '퍼플': h => h.h >= 260 && h.h < 310, '오렌지': h => h.h >= 15 && h.h < 42, '핑크': h => (h.h >= 320 || h.h < 15) && h.l >= 60, '옐로': h => h.h >= 42 && h.h < 68 };
-const CL_TOL = 12;   // v2.47 클래식·팔레트 대조 거리
+const CL_TOL = 12, NN_MEMO = new Map();   // v2.47 클래식·팔레트 대조 거리
 const CLASH = [['레드', '그린'], ['퍼플', '오렌지'], ['핑크', '오렌지'], ['레드', '핑크'], ['옐로', '퍼플']];
 
 /* 상의 색 → 잘 어울리는 하의 색 (사용자가 직접 정리해 준 표, v2.4) */
@@ -1702,7 +1717,7 @@ function colorEval(list) {
   else if (gO && gO.sub === '가디건' && layerGood(gO, gT)) { score += 6; notes.unshift(gO.color + ' 가디건 안에 ' + gT.color + '는 정리해 둔 좋은 레이어드 색이에요'); }
   if (goodPair(gO, gB)) { score += 4; if (!good) notes.unshift(gO.color + ' 아우터 + ' + bottomKeys(gB)[0] + ' 하의는 정리해 둔 좋은 조합이에요'); }
   // v2.47 클래식 조합·팔레트도 실제 색으로 (사용자 14:50: "이것도 스포이트 뽑아서 대조", "팔레트도 포함"): 이름 색과 ΔE CL_TOL 안인 옷이 있으면 그 색이 있는 걸로
-  const nearName = (i, name) => { const h = tableHex(i), n = colorOf(name)[1]; return !!h && /^#/.test(n) && !isPatterned(i) && dE(h, n) <= CL_TOL; };
+  const nearName = (i, name) => { const h = tableHex(i); if (!h || isPatterned(i)) return false; const k = h + name; let r = NN_MEMO.get(k); if (r === undefined) { const n = colorOf(name)[1]; r = /^#/.test(n) && dE(h, n) <= CL_TOL; NN_MEMO.set(k, r); } return r; };
   const classic = CLASSIC.find(([a, b]) => { const A = its.filter(i => nearName(i, a)); return A.length && its.some(i => nearName(i, b) && (A.length > 1 || A[0] !== i)); });
   if (classic) { score += 6; if (!pts.length) label = classic[2]; else notes.push(classic[2] + '이 바탕이에요'); }
 
@@ -2410,18 +2425,25 @@ function grOfCombo(c) {
 }
 let grMemo = null;
 function grammar() {
-  const L = state.looks || [], key = L.length + '|' + L.filter(r => r.liked).length + '|' + L.filter(r => r.tags).length;
-  if (grMemo && grMemo.key === key) return grMemo;
+  const L = state.looks || [];
+  if (grMemo && grMemo.L === L) return grMemo;   // v2.49 (loadLiked가 늘 새 배열을 만들어서 ♥·태그가 바뀌면 다시 계산)
+  GS_MEMO = new Map(); const key = 0;
   const T = {}, lay = [0, 0, 0, 0], bfit = {}, con = {}, shoe = {}; let N = 0, NT = 0;
   for (const r of L) { const f = grOfLook(r); if (!f) continue; const w = r.liked ? 2 : 1; N += w;
     lay[f.n] += w; if (f.bf) bfit[f.bf] = (bfit[f.bf] || 0) + w; if (f.con) { con[f.con] = (con[f.con] || 0) + w; NT += w; }
     const sk = r.tags?.p?.s?.k; if (sk) { const g = sk === '스니커즈' ? 'sneaker' : 'leather'; shoe[g] = (shoe[g] || 0) + w; }   // 사진 신발: 구두류 vs 스니커즈
     for (const [ty, a, b] of grFeat(f)) { const t = T[ty] || (T[ty] = { n: 0, ab: {}, a: {}, b: {} }); t.n += w; t.ab[a + '|' + b] = (t.ab[a + '|' + b] || 0) + w; t.a[a] = (t.a[a] || 0) + w; t.b[b] = (t.b[b] || 0) + w; } }
-  grMemo = { key, T, lay, bfit, con, shoe, N, NT };
+  grMemo = { key, L, T, lay, bfit, con, shoe, N, NT };
   return grMemo;
 }
+let GS_MEMO = new Map(), GS_ITEMS = null;
 function grammarScore(c) {
   const G = grammar(); if (G.N < 30 || !c?.t) return { v: 0, hits: [] };
+  if (GS_ITEMS !== state.items) { GS_MEMO = new Map(); GS_ITEMS = state.items; }
+  const gk = [c.o, c.mid, c.t, c.in, c.b, c.s].map(i => i?.id || '').join('|'); if (GS_MEMO.has(gk)) return GS_MEMO.get(gk);   // v2.49
+  const out = grammarScore0(c, G); GS_MEMO.set(gk, out); return out;
+}
+function grammarScore0(c, G) {
   const f = grOfCombo(c); let v = 0; const hits = [];
   for (const [ty, a, b] of grFeat(f)) { const t = G.T[ty]; if (!t || t.n < 20) continue;
     const na = t.a[a] || 0, nb = t.b[b] || 0; if (na < 3 || nb < 3) continue;   // 사진에 거의 없는 색·종류는 판단 안 함 (모른다 ≠ 싫다)
@@ -3391,7 +3413,7 @@ function openMatch(c) {
     (combos.length ? '<h3>이렇게 입을 수 있어요</h3>' + combos.map((k, i) => '<div class="small muted">코디 ' + (i + 1) + ' · ' + esc(colorConcept(k.ce)) + '</div><div class="chips" style="margin-bottom:6px">' +
       [k.o, k.t, k.in, k.u, k.b, k.s].filter(Boolean).map(x => '<span class="chip-static"' + (x === c ? ' style="background:var(--ink);color:var(--bg)"' : '') + '>' + (x === k.u ? '속: ' : '') + esc(nameOf(x)) + '</span>').join('') + '</div>').join('') : '') +
     (c.trial ? '<div class="row"><button class="btn pri" id="matchKeep">샀어요 · 옷장에 넣기</button></div>' : '');
-  if ($('matchImg')) $('matchImg').onclick = e => { const hx = pickColorAt(e.currentTarget, e); if (!hx) return; c.pick = { hex: hx }; toast('사려는 옷 색을 ' + hx + '로 찍었어요'); openMatch(c); };
+  if ($('matchImg')) $('matchImg').onclick = e => { const hx = pickColorAt(e.currentTarget, e); if (!hx) return; c.pick = { hex: hx }; forgetColor(c); toast('사려는 옷 색을 ' + hx + '로 찍었어요'); openMatch(c); };
   if ($('matchLooks')) $('matchLooks').onclick = e => { const b = e.target.closest('button'); if (b) openInspoPhoto(b.dataset.look); };
   if ($('matchKeep')) $('matchKeep').onclick = async () => {
     const it = { ...c, id: uid(), createdAt: Date.now() }; delete it.trial;
@@ -6336,7 +6358,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.48';
+const APP_VER = '2.49';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
