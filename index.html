@@ -548,7 +548,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.51</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.52</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2862,6 +2862,23 @@ function makeCtx(avoid = []) {
 }
 
 // 조합 하나의 점수 (낮을수록 좋음). 별로였던 조합이면 null
+
+/* v2.52 2026 트렌드 중 내 추구미와 겹치는 것만 살짝 가산 (사용자: "2026 트렌드 딥서치 → 추구미랑 유사도 체크 → 앱 추천 로직"). 최대 1.2점
+   근거: 29CM·H&M·보그·GQ 2026 FW, 유튜브 룩북 4명 (해피가이정호, 패션튜브삭형, 우연, 산탈) */
+const labIt = it => { const h = itemHex(it); return h ? labOf(h) : null; };
+const isChoco = it => { const q = labIt(it); if (!q) return false; const C = Math.hypot(q[1], q[2]), H = (Math.atan2(q[2], q[1]) * 180 / Math.PI + 360) % 360; return q[0] < 50 && C > 3 && C < 35 && H > 35 && H < 90; };
+const isEcru = it => { const q = labIt(it); if (!q) return false; return q[0] > 78 && Math.hypot(q[1], q[2]) < 25 && q[2] > 4; };
+const isDarkIt = it => { const q = labIt(it); return !!q && q[0] < 32; };
+function trendScore(c) {
+  const { o, mid, t, b, s } = c, hits = []; let v = 0;
+  const knitIn = [mid, t].some(i => isKnit(i) || isKnitOuter(i));
+  if (o?.sub === '울코트' && knitIn && b && (b.sub === '슬랙스' || b.fit === 'over') && s && ['구두', '로퍼'].includes(s.sub)) { v += .6; hits.push('코트 + 니트 + 와이드 바지 + 구두'); }
+  if ([o, b].some(isChoco) && [t, mid, b].some(isEcru)) { v += .5; hits.push('초콜릿 브라운 × 에크루'); }
+  if (o && isDarkIt(o) && [mid, t].some(i => i && ['버건디', '레드'].includes(i.color))) { v += .4; hits.push('어두운 겉옷 안 버건디 포인트'); }
+  if (knitIn && ((o && /더플/.test(o.feat || '')) || b?.sub === '코듀로이')) { v += .4; hits.push('더플·코듀로이 프레피'); }
+  if (o?.sub === '숏패딩' && s && ['구두', '로퍼'].includes(s.sub)) { v += .3; hits.push('패딩 + 구두 (패러독스 드레싱)'); }
+  return { v: Math.min(1.2, v), hits };
+}
 function comboScore(x, t, inn, b, o, s, mid = null) {
   const { wd, L, band, outerRule, avoid } = x;
   if (L.badCombos.has([t.id, b.id, o?.id || ''].join('|'))) return null;  // 별로였던 조합은 아예 빼기
@@ -2915,6 +2932,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   score += lookRules({ o, mid, t, in: inn, b, s }).p;     // v2.24 추구미 영상에서 뽑은 스타일 공식
   score += fineRules({ o, mid, t, in: inn, b, s }, x).p;  // v2.28 밝기·채도 단계, 소재·계절감, 레이어 수
   score += styPenalty([o, mid, t, inn, b, s], state.useInspo);   // v2.51 스타일리스트 노트
+  const trend = trendScore({ o, mid, t, b, s }); score -= trend.v;   // v2.52 2026 트렌드 (추구미와 겹치는 것만)
   const wb = x.week?.[b.id] || 0, wt = x.week?.[t.id] || 0;
   if (wb >= 2) score += 1 * (wb - 1);                    // 이번 주에 벌써 두 번 넘게 입은 하의
   if (wt >= 2) score += 1;
@@ -2926,7 +2944,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (x.seen) for (const [it, w] of [[t, 4], [inn, 2], [mid, 1], [b, 2.5], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);   // v2.40 오늘 새로고침으로 넘긴 옷
   if (x.skipPen) for (const it of [t, inn, mid, b]) if (it && x.skipPen[it.id]) score += x.skipPen[it.id];   // v2.40 2주 동안 자주 넘긴 옷
   score += Math.random() * 1.2;                            // 매번 살짝 다르게
-  return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk, gram, cm };
+  return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk, gram, cm, trend };
 }
 
 /* 2단계 탐색
@@ -3688,6 +3706,7 @@ function reasons(c) {
   }
   if (c.gram?.hits?.length && c.gram.v >= 1.5 && state.useInspo) out.push('추구미 사진에 자주 나오는 짝이에요: ' + c.gram.hits.slice(0, 2).map(h => grLabel(h[1], h[2], h[3]) + ' ' + h[4] + '장').join(', '));   // v2.45
   { const cl = colorLine(c.cm || colorMatch(c)); if (cl) out.push(cl); }   // v2.46 실제 색
+  { const tr = c.trend || trendScore(c); if (tr.hits.length) out.push('2026 트렌드랑도 맞아요: ' + tr.hits.join(', ')); }   // v2.52
   out.push(...wearTips(c));   // v2.45 입는 법
   if (c.look?.mine) out.push(c.look.note + '을 다른 옷으로 바꿔 입었어요');   // v2.44
   else if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 따라 했어요');   // v2.40
@@ -5865,7 +5884,7 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.51';   // v2.51 스타일리스트 노트 / v2.48 부딪히는 색 숫자로
+const ALGO_VER = '2.52';   // v2.52 2026 트렌드 / v2.51 스타일리스트 노트 / v2.48 부딪히는 색 숫자로
 // const ALGO_VER_47 = '2.47';   // v2.47 색 규칙 숫자로
 // const ALGO_VER_46 = '2.46';   // v2.46 실제 색 조합, 신발 완화
 // const ALGO_VER_45 = '2.45';   // v2.45 추구미 문법
@@ -6412,7 +6431,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.51';
+const APP_VER = '2.52';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
