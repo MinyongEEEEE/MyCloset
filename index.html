@@ -544,7 +544,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.46</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.47</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1573,6 +1573,20 @@ const MONO = ['블랙', '차콜', '그레이', '화이트', '아이보리', '실
 const WARM_C = ['베이지', '아이보리', '크림', '브라운', '카키', '테라코타', '버건디', '레드', '오렌지', '옐로', '골드', '핑크'];
 const COOL_C = ['네이비', '블루', '딥블루', '스카이블루', '소라', '데님', '연청', '중청', '퍼플', '그린'];
 const COOL_STRONG = ['블루', '딥블루', '스카이블루', '소라', '데님', '연청', '중청'];
+/* v2.47 색 규칙을 이름 대신 숫자로 (사용자: "다른 색 규칙도 숫자로". 고른 것: 색 조합표, 포인트색·무채색, 따뜻한·차가운 톤, 톤온톤·같은 계열 전부 / 전후 3안 비교)
+   색은 직접 찍은 색 > 사진에서 읽은 색 > 색 이름 기본값. 청바지는 직접 안 찍었으면 워싱 이름 색(사진이 어둡게 나와서, v2.30) */
+const realNum = it => it?.pick?.hex ? { ...hsl(it.pick.hex), hex: it.pick.hex } : realOk(it);
+const tableHex = it => !it ? null : it.cat === 'bottom' && isDenim(it) && !it.pick ? colorOf(bottomKeys(it)[0])[1] : itemHex(it);
+const hslT = it => { const h = tableHex(it); return h ? hsl(h) : null; };
+const chromaNum = it => chromaOf(hslT(it));
+const denimBot = it => it.cat === 'bottom' && isDenim(it);
+// 포인트색: 선명도 24 이상 (네이비·차콜·카키·브라운처럼 가라앉은 색은 기본색), 청바지는 늘 기본색
+const isPointNum = it => !!it && it.color !== '패턴' && !isPatterned(it) && !denimBot(it) && chromaNum(it) >= 24;
+// 따뜻한·차가운: 색상 각도 (빨강~노랑·브라운·베이지 = 따뜻, 초록~파랑~보라 = 차가움), 선명도 9 미만은 중간(블랙·화이트·그레이·차콜)
+const toneOf = it => { const h = hslT(it); if (!h || chromaOf(h) < 9) return 'mid'; return h.h >= 330 || h.h < 75 ? 'warm' : 'cool'; };
+const coolStrong = it => { const h = hslT(it); return !!h && toneOf(it) === 'cool' && chromaOf(h) >= 15 && h.l >= 30 && h.h >= 185 && h.h < 260; };
+// 가라앉은 포인트(R1 명도 샌드위치용): 선명도 14 이상, 진한 네이비는 기본색
+const accentNum = it => { const h = hslT(it); return !!h && !denimBot(it) && chromaOf(h) >= 14 && !(h.h >= 195 && h.h < 250 && h.l < 30); };
 const CLASSIC = [['네이비', '베이지', '네이비·베이지 클래식'], ['네이비', '화이트', '네이비·화이트 깔끔 조합'], ['블랙', '화이트', '블랙·화이트 모노톤'],
   ['그레이', '네이비', '그레이·네이비 차분한 조합'], ['브라운', '베이지', '브라운·베이지 어스톤'], ['데님', '화이트', '데님·화이트 기본 조합'],
   ['카키', '베이지', '카키·베이지 밀리터리 톤'], ['차콜', '네이비', '차콜·네이비 시크 조합'], ['블랙', '그레이', '블랙·그레이 모노톤'], ['데님', '베이지', '데님·베이지 캐주얼']];
@@ -1629,7 +1643,7 @@ const layerKey = c => ({ '스카이블루': '소라', '크림': '아이보리', 
 /* v2.19 (사용자 질문: "검정 체크셔츠랑 하늘색 티는 왜 자꾸 매치?" → 체크 셔츠를 무지 블랙처럼 보고 '블랙→소라' 표를 적용하고 있었음)
    체크·스트라이프·기타 무늬 옷엔 색 조합 표(상하의·레이어드)를 쓰지 않음 (사용자 선택) */
 const isPatterned = i => !!i && ['스트라이프', '체크', '기타 무늬'].includes(i.pattern);
-const layerGood = (outer, inner) => !!outer && !!inner && !isPatterned(outer) && !isPatterned(inner) && LAYER_GOOD.some(([a, b]) => layerKey(outer.color) === a && layerKey(inner.color) === b);
+const layerGood = (outer, inner) => { if (!outer || !inner || isPatterned(outer) || isPatterned(inner)) return false; if (!LG_TABLE.length) for (const [a, b] of LAYER_GOOD) { const u = colorOf(a)[1], v = colorOf(b)[1]; if (/^#/.test(u) && /^#/.test(v)) LG_TABLE.push([u, v]); } return nearPair(tableHex(outer), tableHex(inner), LG_TABLE, 'l'); };   // v2.47 숫자 거리
 const isDenim = it => it.sub === '청바지' || it.material === '데님';
 // 표의 이름으로 맞추기: 데님 → 중청, 청바지의 스카이블루/블루/네이비 → 연청/중청/진청, 아이보리↔크림
 function topKey(it) { return ({ '스카이블루': '소라', '블루': '딥블루', '데님': '진청' })[it.color] || it.color; }
@@ -1644,13 +1658,19 @@ function bottomKeys(it) {
   return [c];
 }
 const washOf = it => it.cat === 'bottom' && isDenim(it) ? bottomKeys(it)[0] : it.color;   // v2.30 청바지는 워싱 이름으로 (스카이블루 청바지 → 연청)
-const goodPair = (top, bot) => !!top && !!bot && !isPatterned(top) && !isPatterned(bot) && (COLOR_GOOD[topKey(top)] || []).some(x => bottomKeys(bot).includes(x));
+// v2.47 표에 있는 색 짝(이름 → 대표색)과 실제 색이 평균 ΔE 9 안이면 '정리해 둔 좋은 조합' (전엔 이름이 같을 때만)
+const GP_TABLE = [], LG_TABLE = [], GP_MEMO = new Map();
+for (const [t, bs] of Object.entries(COLOR_GOOD)) for (const b of bs) { const u = colorOf(t)[1], v = colorOf(b)[1]; if (/^#/.test(u) && /^#/.test(v)) GP_TABLE.push([u, v]); }
+const nearPair = (A, B, table, tag) => { if (!A || !B) return false; const k = tag + A + B; if (GP_MEMO.has(k)) return GP_MEMO.get(k); let best = 1e9; for (const [u, v] of table) { const d = (dE(A, u) + dE(B, v)) / 2; if (d < best) best = d; } const r = best <= 9; GP_MEMO.set(k, r); return r; };
+const goodPair = (top, bot) => !!top && !!bot && !isPatterned(top) && !isPatterned(bot) && nearPair(tableHex(top), tableHex(bot), GP_TABLE, 'g');
 
 function colorEval(list) {
   const its = list.filter(Boolean), cs = its.map(i => i.color);
   let score = 74, label = '', notes = [], split = false;
   const has = c => cs.includes(c);
-  const pts = [...new Set(cs.filter(c => c !== '패턴' && !colorOf(c)[2]))];
+  const ptGroups = [];   // v2.47 포인트 = 선명도 24 이상인 옷, 색상 각도 30° 안이면 같은 포인트
+  for (const i of its.filter(isPointNum)) { const h = hslT(i).h, g = ptGroups.find(g => hueDiff(g.h, h) < 30); if (g) g.its.push(i); else ptGroups.push({ h, its: [i], name: i.color }); }
+  const pts = ptGroups.map(g => g.name);
   const busyN = its.filter(busy).length;
   if (busyN >= 2) { score -= 18; notes.push('무늬나 큰 로고가 있는 옷이 ' + busyN + '개라 복잡해 보여요. 주인공은 하나만'); }
   else if (busyN === 1) { notes.push(its.find(busy).logo === 'big' ? '큰 로고 옷이 주인공이라 나머지는 깔끔하게 받쳐줬어요' : '무늬 옷이 주인공이라 나머지는 기본색으로 받쳐줬어요'); if (pts.length) score -= 6; }
@@ -1659,10 +1679,10 @@ function colorEval(list) {
   if (!pts.length) { label = '기본색 조합'; score += 6; }
   else if (pts.length === 1) {
     label = '기본색 + 포인트 ' + pts[0]; score += 10;
-    const holder = its.filter(i => i.color === pts[0]);
+    const holder = ptGroups[0].its;
     if (holder.every(i => ['shoes', 'bag', 'acc'].includes(i.cat))) notes.push('포인트를 신발이나 소품처럼 작은 곳에 줘서 과하지 않아요');
   } else if (pts.length === 2) {
-    const d = hueDiff(hsl(colorOf(pts[0])[1]).h, hsl(colorOf(pts[1])[1]).h);
+    const d = hueDiff(ptGroups[0].h, ptGroups[1].h);
     if (d < 45) { label = '비슷한 계열 포인트 2개'; score += 1; notes.push(josa(pts[0], '이랑', '랑') + ' ' + pts[1] + '은 같은 계열이라 자연스럽게 이어져요'); }
     else if (d > 150) { label = '보색 포인트'; score -= 8; notes.push(josa(pts[0], '이랑', '랑') + ' ' + pts[1] + '은 보색이라 좀 과감해요. 한쪽을 작은 면적에 두시면 훨씬 예뻐요'); }
     else { label = '포인트 컬러 2개'; score -= 14; notes.push('포인트 컬러가 2개라 시선이 흩어질 수 있어요'); }
@@ -1682,11 +1702,11 @@ function colorEval(list) {
 
   // 톤온톤: 색이 있는 옷 3개 이상이 같은 계열이고 밝기만 다를 때
   // v2.30 (사용자: "톤온톤 판정 좁히기") 선명도(chroma)도 비슷해야 함 → 브라운 코트 + 레드 니트는 톤온톤이 아니라 포인트
-  const tinted = its.map(realHSL).filter(x => x && x.s > 12), chs = tinted.map(chromaOf);
+  const tinted = its.map(hslT).filter(x => x && x.s > 12), chs = tinted.map(chromaOf);   // v2.47 찍은 색·청바지 워싱 색
   if (tinted.length >= 3) {
     const h0 = tinted[0].h, ls = tinted.map(x => x.l);
     if (tinted.every(x => hueDiff(x.h, h0) < 35) && Math.max(...ls) - Math.min(...ls) >= 18 && Math.max(...chs) - Math.min(...chs) <= 22) {
-      score += 8; label = '톤온톤 (' + its.find(i => realHSL(i)?.s > 12).color + ' 계열)';
+      score += 8; label = '톤온톤 (' + its.find(i => hslT(i)?.s > 12).color + ' 계열)';
       notes.push('같은 계열 색을 밝기만 다르게 써서 세련돼 보여요');
     }
   }
@@ -1701,30 +1721,31 @@ function colorEval(list) {
   // 사진에서 읽은 실제 색으로: 미묘하게 다른 같은 색(예: 톤이 다른 네이비 위아래) / 위아래 밝기 대비
   const T = its.find(i => i.cat === 'top'), B = its.find(i => i.cat === 'bottom'), O = its.find(i => i.cat === 'outer');
   for (const [a, b] of [[T, B], [O, B], [O, T]]) {
-    const ra = a && realOk(a), rb = b && realOk(b); if (!ra || !rb) continue;
+    const ra = a && realNum(a), rb = b && realNum(b); if (!ra || !rb) continue;
     const dl = Math.abs(ra.l - rb.l);
     if ((ra.l < 20 && rb.l < 20) || (ra.l > 88 && rb.l > 88)) continue;            // 올블랙·올화이트는 괜찮음
     const same = a.color === b.color || (ra.s > 12 && rb.s > 12 && hueDiff(ra.h, rb.h) < 18) || (ra.s <= 12 && rb.s <= 12);
     if (same && dl >= 4 && dl <= 11) { score -= 6; notes.push(a.color + ' ' + josa(a.sub, '과', '와') + ' ' + b.color + ' ' + b.sub + ' 색이 미묘하게 달라서 맞춘 듯 안 맞아 보여요'); break; }
   }
-  const rU = (O || T) && realOk(O || T), rB = B && realOk(B);
+  const rU = (O || T) && realNum(O || T), rB = B && realNum(B);
   if (rU && rB && Math.abs(rU.l - rB.l) < 8 && hueDiff(rU.h, rB.h) > 35 && rU.s > 15 && rB.s > 15) { score -= 5; notes.push('위아래 밝기가 비슷한데 색만 달라서 흐릿해 보일 수 있어요'); }
   // v2.30 (사용자 12-08: "아이보리 니트랑 중청 데님이 안 어울렸음", 고를 것: "따뜻한·차가운 톤 잇기")
   // 상의가 따뜻한 톤이고 위에 차가운 색이 없는데, 아래(하의·신발)는 선명한 차가운 톤(중청·연청·블루 계열)만이면 둘로 갈림 → 감점
   // 신발이 따뜻한 색이거나 위에 차가운 색(네이비·블루)이 있으면 이어져서 가산
   const UP = its.filter(i => ['outer', 'top'].includes(i.cat) && !isPatterned(i)), LO = its.filter(i => ['bottom', 'shoes'].includes(i.cat) && !isPatterned(i));
-  const upWarm = UP.filter(i => i.cat === 'top' && WARM_C.includes(i.color)), upCool = UP.some(i => COOL_C.includes(i.color)), loCoolS = LO.find(i => COOL_STRONG.includes(washOf(i))), loWarm = LO.find(i => WARM_C.includes(i.color));
+  const upWarm = UP.filter(i => i.cat === 'top' && toneOf(i) === 'warm'), upCool = UP.some(i => toneOf(i) === 'cool'), loCoolS = LO.find(coolStrong), loWarm = LO.find(i => toneOf(i) === 'warm');   // v2.47 색상 각도로
   if (upWarm.length && loCoolS) {
     if (!upCool && !loWarm) { score -= good ? 11 : 6; split = true; notes = notes.filter(n => !/정리해 둔/.test(n)); notes.unshift('위는 따뜻한 ' + upWarm[0].color + ' 톤인데 아래 ' + josa(washOf(loCoolS), '은', '는') + ' 차가운 톤이라 둘로 나뉘어 보여요. 신발을 브라운으로 하거나 상의를 그레이, 네이비 쪽으로 가면 이어져요'); }
-    else { score += 2; notes.push(josa(loWarm ? shortName(loWarm) : UP.find(i => COOL_C.includes(i.color)).color, '이', '가') + ' 위아래 톤을 이어 줘요'); }
+    else { score += 2; notes.push(josa(loWarm ? shortName(loWarm) : UP.find(i => toneOf(i) === 'cool').color, '이', '가') + ' 위아래 톤을 이어 줘요'); }
   }
   // v2.33 (사용자 12-08: 베이지 니트 + 보라빛 버건디 니트) 사진 색이 보라 쪽 와인색(색상 290~350)이면 베이지·아이보리·크림과 짝 감점
-  const plum = its.find(i => ['버건디', '퍼플', '와인'].includes(i.color) && !isPatterned(i) && (h => h != null && h >= 290 && h <= 350)(realOk(i)?.h) && realOk(i).s > 15);
-  const warmLight = plum && its.find(i => i !== plum && ['베이지', '아이보리', '크림'].includes(i.color) && !['shoes', 'bag', 'acc'].includes(i.cat));
+  const plum = its.find(i => !isPatterned(i) && (h => h != null && h >= 290 && h <= 350)(realNum(i)?.h) && realNum(i).s > 15 && realNum(i).l < 45);   // v2.47 이름 상관없이 보라빛 와인색
+  const warmLightOk = i => { const h = hslT(i); return !!h && toneOf(i) === 'warm' && h.l >= 62; };
+  const warmLight = plum && its.find(i => i !== plum && warmLightOk(i) && !['shoes', 'bag', 'acc'].includes(i.cat));
   if (plum && warmLight) { score -= 10; split = true; notes = notes.filter(n => !/정리해 둔/.test(n)); notes.unshift(josa(warmLight.color, '이랑', '랑') + ' 보라빛 ' + josa(plum.color, '은', '는') + ' 서로 탁해 보여요. 이 ' + plum.color + '엔 그레이, 차콜, 네이비가 잘 붙어요'); }
   // v2.30 (고를 것: "데님 워싱을 색으로") 중청·연청은 파란색 → 다른 포인트 색이 있으면 색이 두 군데
   const washed = its.find(i => i.cat === 'bottom' && ['중청', '연청'].includes(washOf(i)));
-  if (washed && pts.length === 1 && hueDiff(hsl(colorOf(pts[0])[1]).h, 215) > 60 && its.filter(i => i.color === pts[0]).some(i => !['shoes', 'bag', 'acc'].includes(i.cat))) { score -= 4; notes.push(pts[0] + ' 포인트에 ' + washOf(washed) + ' 데님까지 색이 두 군데라 살짝 분산돼요'); }
+  if (washed && pts.length === 1 && hueDiff(ptGroups[0].h, 215) > 60 && ptGroups[0].its.some(i => !['shoes', 'bag', 'acc'].includes(i.cat))) { score -= 4; notes.push(pts[0] + ' 포인트에 ' + washOf(washed) + ' 데님까지 색이 두 군데라 살짝 분산돼요'); }
   const cl = its.filter(i => ['top', 'bottom', 'outer'].includes(i.cat)).map(i => i.color);
   if (cl.length >= 2 && cl.every(c => SAFE_PALETTE.includes(c))) { score += 3; notes.push('네이비, 화이트, 올리브, 블랙, 스카이블루, 베이지 안에서만 맞춰서 실패가 없는 조합이에요'); }
   const mon = new Date().getMonth() + 1;
@@ -2025,7 +2046,7 @@ const EARTH = ['브라운', '카키', '테라코타', '버건디', '그린', '�
 const VIVID = ['레드', '옐로', '오렌지', '핑크', '라이트그린', '스카이블루'];
 const WASH_L = { 진청: 22, 중청: 48, 데님: 48, 연청: 72 };   // v2.30 데님은 워싱 이름이 밝기 기준 (상품 사진은 어둡게 읽힘: 중청이 33)
 const lumOf = it => { if (!it) return 50; const l = realHSL(it)?.l ?? 50; const w = isDenim(it) && WASH_L[bottomKeys(it)[0]]; return w ? Math.max(l, w) : l; };   // 패턴 색은 밝기를 못 읽으므로 중간값
-const isAccent = it => !!it && it.color !== '패턴' && !isPatterned(it) && !busy(it) && (!colorOf(it.color)[2] || EARTH.includes(it.color));
+const isAccent = it => !!it && it.color !== '패턴' && !isPatterned(it) && !busy(it) && accentNum(it);   // v2.47 선명도·색상 숫자로 (전엔 이름 목록)
 const CASUAL_SUBS = ['플리스', '맨투맨', '후드티', '후드집업', '긴팔티', '반팔티', '블루종', '숏패딩', '데님자켓', '셔츠자켓', '바람막이'];
 function lookRules(c) {
   const ax = () => ({ good: [], bad: [], p: 0 });
@@ -5689,7 +5710,7 @@ async function exportLite() {
 }
 /* v2.27 업데이트 파일 (Claude가 백업을 읽고 만들어 줌, kind 'closet-update')
    { v, kind, at, picks: { date, list: [obIds + ai], compare }, notes: { 옷id: { 코멘트id: rx } }, fixes: { 옷id: { 고칠 칸 } }, taste: { text, bullets } } */
-const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe'];   // v2.45 질감·원단·두께감·광택·디테일·분위기
+const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick'];   // v2.45 질감·원단·두께감·광택·디테일·분위기
 async function importUpdate(d) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i])), n = { notes: 0, fixes: 0, picks: 0 };
   for (const [id, f] of Object.entries(d.fixes || {})) { const it = by[id]; if (!it || !f) continue;
@@ -5777,7 +5798,8 @@ function rebuildPicks(picks, date, keepId) {
    - anchor가 있으면 그 옷 중심 3안을 보여줌 ('원래 추천으로'를 누르면 지움)
    - AI 스타일리스트는 그날 처음 만들 때만 자동, 그 밖엔 사용자가 확인했을 때만(state.aiOnce) */
 // 추천 규칙을 고친 버전이 올라가면, 이미 만들어 둔 오늘 추천은 버리고 새 규칙으로 다시 (v2.13: 업데이트해도 예전 추천이 남아 있던 문제)
-const ALGO_VER = '2.46';   // v2.46 실제 색 조합, 신발 완화
+const ALGO_VER = '2.47';   // v2.47 색 규칙 숫자로
+// const ALGO_VER_46 = '2.46';   // v2.46 실제 색 조합, 신발 완화
 // const ALGO_VER_45 = '2.45';   // v2.45 추구미 문법
 // const ALGO_VER_44 = '2.44';   // v2.44 좋았던 착장·코디북도 재현 후보
 // const ALGO_VER_40 = '2.40';   // v2.40 추구미 사진 재현
@@ -6306,7 +6328,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.46';
+const APP_VER = '2.47';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
