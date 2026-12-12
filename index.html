@@ -112,6 +112,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 .ins img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}
 .ins .lk{right:auto;left:4px;top:auto;bottom:4px;background:rgba(0,0,0,.35);color:rgba(255,255,255,.85)}
 .ins .lk.on{background:#fff;color:#e0435a}
+.ins.sel{outline:3px solid var(--ink,#222);outline-offset:-3px}.ins.sel::after{content:'✓';position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;background:#222;color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700}.ins-grid.edit .ins img{opacity:.9}.ins-grid.edit .ins.sel img{opacity:.55}#insBar{position:sticky;top:8px;z-index:5;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;margin-bottom:8px}#insBar span{flex:1;font-size:13px}
 .ins button{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:1}
 .fitrow{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:center}
 .fitrow+.fitrow{margin-top:8px}
@@ -465,6 +466,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
   <div class="card stack">
     <h3>추구미 보드</h3>
     <div class="small muted">마음에 드는 코디 캡처예요. ♥를 누르면 탐나는 사진으로 앞에 모아 두고 닮은 코디를 더 자주 골라요. 추구미 정리는 밤 백업 때 Claude가 전부(같은 코디 사진은 한 장으로, ♥는 더 크게) 보고 보내 줘요. 여기 'AI로 분석하기'는 16장만 봐요</div>
+    <div id="insBar" hidden><span id="insBarTxt">지울 사진을 눌러 고르세요</span><button class="mini-btn" id="insSelAll">다 고르기</button><button class="mini-btn" id="insDel" style="background:#a33a2c;color:#fff;border-color:#a33a2c">지우기</button><button class="mini-btn" id="insDone">끝</button></div>
     <div class="ins-grid" id="inspoGrid"></div>
     <input type="file" id="inspoFile" accept="image/*" multiple hidden>
     <div class="row"><button class="btn" id="inspoAdd">캡처 추가</button><button class="btn pri" id="inspoRun">AI로 분석하기</button></div>
@@ -544,7 +546,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.49</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.50</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -5405,9 +5407,12 @@ async function renderInspo() {
   // 캡처 목록
   const imgs = dbConn ? await dbAll('inspo') : [];
   // v2.24 캡처가 100장 넘게 쌓일 수 있어서 기본은 12장만, 버튼으로 모두 보기
-  const allI = imgs.sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0) || a.at - b.at), showI = state.inspoAll ? allI : allI.slice(0, 12);
-  $('inspoGrid').innerHTML = allI.length ? showI.map(i => '<div class="ins"><img src="' + i.photo + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button><button class="lk' + (i.liked ? ' on' : '') + '" data-like="' + esc(i.id) + '" aria-label="탐나요">♥</button></div>').join('') +
-      (allI.length > 12 ? '<button class="btn" id="inspoMore" style="grid-column:1/-1">' + (state.inspoAll ? '접기' : '모두 보기 · ' + allI.length + '장') + '</button>' : '')
+  const allI = imgs.sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0) || a.at - b.at), ED = !!state.inspoEdit, showI = state.inspoAll || ED ? allI : allI.slice(0, 12);
+  state.inspoIds = allI.map(i => i.id); const SEL = state.inspoSel || (state.inspoSel = new Set());   // v2.50 정리 모드 (사용자: "너무 많아서 정리하고픈데", 고른 것: 여러 장 골라 한 번에, 완전히 삭제)
+  $('inspoGrid').classList.toggle('edit', ED); $('insBar').hidden = !ED; if (ED) { $('insBarTxt').textContent = SEL.size ? SEL.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !SEL.size; $('insSelAll').textContent = SEL.size === allI.length ? '다 빼기' : '다 고르기'; }
+  $('inspoGrid').innerHTML = allI.length ? showI.map(i => ED ? '<div class="ins' + (SEL.has(i.id) ? ' sel' : '') + '" data-pick="' + esc(i.id) + '"><img src="' + i.photo + '" alt="" loading="lazy"></div>' : '<div class="ins"><img src="' + i.photo + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button><button class="lk' + (i.liked ? ' on' : '') + '" data-like="' + esc(i.id) + '" aria-label="탐나요">♥</button></div>').join('') +
+      (allI.length > 12 && !ED ? '<button class="btn" id="inspoMore" style="grid-column:1/-1">' + (state.inspoAll ? '접기' : '모두 보기 · ' + allI.length + '장') + '</button>' : '') +
+      (!ED && allI.length > 1 ? '<button class="btn" id="inspoEdit" style="grid-column:1/-1">여러 장 골라 정리하기</button>' : '')
     : '<div class="small muted" style="grid-column:1/-1">아직 캡처가 없어요</div>';
   $('inspoRun').textContent = inspoProfile() ? '다시 분석하기' : 'AI로 분석하기';
   // 분석 결과
@@ -6215,11 +6220,26 @@ $('inspoFile').onchange = async e => {
   if (fs.length > room) toast('10장까지만 넣었어요');
   renderInspo();
 };
-$('inspoGrid').onclick = async e => { const b = e.target.closest('button');
-  if (!b) { const im = e.target.closest('.ins img'); const id = im?.parentElement.querySelector('button[data-id]')?.dataset.id; if (id) openInspoPhoto(id); return; }   // v2.43 if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }
+$('inspoGrid').onclick = async e => { const pk = state.inspoEdit && e.target.closest('[data-pick]');
+  if (pk) { const S = state.inspoSel, id = pk.dataset.pick; S.has(id) ? S.delete(id) : S.add(id); pk.classList.toggle('sel', S.has(id)); $('insBarTxt').textContent = S.size ? S.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !S.size; $('insSelAll').textContent = S.size === state.inspoIds.length ? '다 빼기' : '다 고르기'; return; }
+  if (state.inspoEdit) return;
+  const b = e.target.closest('button');
+  if (b?.id === 'inspoEdit') { state.inspoEdit = true; state.inspoSel = new Set(); renderInspo(); return; }
+  if (!b) { const im = e.target.closest('.ins img'); const id = im?.parentElement.querySelector('button[data-id]')?.dataset.id; if (id) openInspoPhoto(id); return; }   // v2.43
+  if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }   // v2.50 고침: 2.43에서 이 줄이 주석 뒤로 들어가 '모두 보기'가 안 눌렸음
+  if (!b.dataset.like && !b.dataset.id) return;
   if (b.dataset.like) { const r = (await dbAll('inspo')).find(x => x.id === b.dataset.like); if (r) { r.liked = !r.liked; await dbPut('inspo', r); await loadLiked();
       toast(!r.liked ? '탐나요 표시를 뺐어요' : r.note ? '탐나요 표시했어요. 다음 추천부터 이 사진이랑 닮은 코디를 더 자주 골라요' : '탐나요 표시했어요. 이 사진은 설명이 없어서 밤 백업 때 Claude가 설명을 달면 추천에 들어가요'); } renderInspo(); return; }
   await dbDel('inspo', b.dataset.id); renderInspo(); };
+$('insDone').onclick = () => { state.inspoEdit = false; state.inspoSel = new Set(); renderInspo(); };
+$('insSelAll').onclick = () => { const S = state.inspoSel; if (S.size === state.inspoIds.length) S.clear(); else state.inspoIds.forEach(id => S.add(id)); renderInspo(); };
+$('insDel').onclick = async () => { const ids = [...state.inspoSel]; if (!ids.length) return;
+  if (!confirm('추구미 사진 ' + ids.length + '장을 지울까요? 지우면 되돌릴 수 없어요')) return;
+  for (const id of ids) await dbDel('inspo', id);
+  const left = new Set((await dbAll('inspo')).map(x => x.id));
+  for (const r of await dbAll('inspo')) if (r.dup && !left.has(r.dup)) { delete r.dup; await dbPut('inspo', r); }   // 지운 사진을 대표로 묶여 있던 사진은 다시 따로
+  state.inspoSel = new Set(); state.inspoEdit = false; await loadLiked(); renderInspo(); recompute(true); toast(ids.length + '장 지웠어요');
+};
 $('inspoRun').onclick = analyzeInspo;
 // 체형
 {
@@ -6358,7 +6378,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.49';
+const APP_VER = '2.50';
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
