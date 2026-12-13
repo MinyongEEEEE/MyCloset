@@ -549,7 +549,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.54</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.55</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1837,6 +1837,11 @@ const FB_LABEL = Object.fromEntries(FB_REASONS);
    반영은 입고 별로였던 것보다 약하게(사용자 선택): 그 조합(상의+하의+아우터)은 빼고, 이유별 감점은 절반쯤 */
 const PICK_REASONS = [['color', '색 조합이 별로'], ['fit', '핏·실루엣이 별로'], ['layer', '레이어드가 이상함'], ['hot', '너무 두꺼워 보임'], ['cold', '너무 얇아 보임'], ['mood', '분위기가 내 취향 아님'], ['item', '특정 옷이 별로']];
 const PICK_LABEL = Object.fromEntries(PICK_REASONS);
+/* v2.55 새로고침할 때마다 이유 묻기 (사용자 12-14: "지금부터 새로고침 넘길때마다 다 물어봐", "여러 번 새로고침하고 넘기면 반영하기로 했는데 안 하는 것 같아")
+   12-12 기록: 새로고침 16번 중 10번이 같은 BEAMS 로고 후드티 + 숏패딩 + 러닝화 → 그날만 뒤로 미는 걸로는 약했음
+   이유는 skipLog에 같이 저장(백업에도 들어감). 반영: 같은 옷만 → 그 옷 며칠 쉬기(4일마다 반), 캐주얼·포멀 → 격식 쪽으로 기울기(2주마다 반),
+   색·레이어드 → 그 상하의 짝 약하게, 특정 옷 → 덜 추천. 3안을 한 번에 넘긴 거라 '입기 전 별로'보다 약하게. 이유 없이 넘기면 예전처럼 그날만 뒤로 */
+const REFRESH_REASONS = [['repeat', '같은 옷만 나와요'], ['casual', '너무 캐주얼·스포티'], ['formal', '너무 포멀해요'], ['color', '색 조합이 별로'], ['layer', '레이어드가 이상함'], ['hot', '너무 두꺼워 보임'], ['cold', '너무 얇아 보임'], ['item', '특정 옷이 별로']];
 const skipsAll = () => ls.get('skips', []);
 const pairKey = (a, b) => [a, b].sort().join('|');
 function rolesOf(ids) {
@@ -1881,6 +1886,30 @@ function computeLearn() {
     if (r.includes('cold')) L.cold += 0.5;
     if (r.includes('item')) for (const id of k.culprits || []) L.itemBad[id] = (L.itemBad[id] || 0) + 0.5;
   }
+  // v2.55 새로고침 이유 (skipLog에 reasons가 있는 것만, 30일 안)
+  L.tired = {}; L.vibe = 0; L.nRefresh = 0;
+  { const now = Date.now(), ROLES = ['o', 'mid', 't', 'in', 'b', 's'];
+    for (const e of ls.get('skipLog', [])) {
+      const r = e.reasons || [], cu = e.culprits || []; if (!r.length && !cu.length) continue;
+      const age = Math.max(0, now - (e.at || new Date(e.date).getTime())) / 864e5; if (age > 30) continue;
+      L.nRefresh++;
+      const picks = (e.picks || []).filter(q => by[q.t] && by[q.b]), hit = cu.length ? picks.filter(q => ROLES.some(k => cu.includes(q[k]))) : picks;
+      if (r.includes('repeat')) {
+        const n = {}; for (const q of picks) for (const id of new Set(ROLES.map(k => q[k]).filter(Boolean))) n[id] = (n[id] || 0) + 1;
+        let ids = cu.length ? cu : Object.keys(n).filter(id => n[id] >= 2 && !COATS.includes(by[id]?.sub));
+        if (!ids.length) ids = picks.flatMap(q => [q.t, q.b]);
+        const w = .5 ** (age / 4); for (const id of ids) L.tired[id] = (L.tired[id] || 0) + w;
+      }
+      if (r.includes('casual')) L.vibe += .5 ** (age / 14);
+      if (r.includes('formal')) L.vibe -= .5 ** (age / 14);
+      for (const q of hit) {
+        if (r.includes('color')) { L.softPairs.add(q.t + '|' + q.b); if (cu.length) L.softColors.add(pairKey(by[q.t].color, by[q.b].color)); }
+        if (r.includes('layer')) { if (q.in && by[q.in]) L.softLayer.add(q.t + '|' + q.in); else L.softPairs.add(q.t + '|' + q.b); }
+      }
+      if (r.includes('item') || (cu.length && !r.length)) for (const id of cu) L.itemBad[id] = (L.itemBad[id] || 0) + 0.4;
+      if (r.includes('hot')) L.hot += 0.3;
+      if (r.includes('cold')) L.cold += 0.3;
+    } }
   // v2.53 패턴 학습 + 옷별 평가 집계 (스타일리스트 노트에 표시)
   L.pat = {}; L.itemStat = {};
   const bump = (c, w) => { for (const k of patKeys(c)) L.pat[k] = (L.pat[k] || 0) + w; };
@@ -1894,6 +1923,7 @@ function computeLearn() {
     const wOf = (date, tf) => .5 ** (Math.max(0, now - new Date(date).getTime()) / 864e5 / 30) * (wd0 && tf != null && Math.abs(tf - wd0.feel) > 7 ? .35 : 1);
     for (const l of recent) { const r = l.fb.reasons || [], d = (r.includes('hot') ? 1 : 0) - (r.includes('cold') ? 1 : 0); if (d) hb += d * wOf(l.date, tOf(l)); }
     for (const k of skipsAll().slice(-60)) { const r = k.reasons || [], d = (r.includes('hot') ? .5 : 0) - (r.includes('cold') ? .5 : 0); if (d) hb += d * wOf(k.date || todayStr(), k.feel ?? null); }
+    for (const e of ls.get('skipLog', [])) { const r = e.reasons || [], d = (r.includes('hot') ? .3 : 0) - (r.includes('cold') ? .3 : 0); if (d) hb += d * wOf(e.date || todayStr(), e.feel ?? null); }   // v2.55
     L.bias = Math.max(-4, Math.min(4, Math.round(hb * 10) / 10)); }
   state.learn = L;
   return L;
@@ -2738,12 +2768,13 @@ function recreate(r, x, botC, shoeOpts) {
 }
 // v2.40 새로고침 = "이건 아니에요" 신호. 오늘 넘긴 옷·사진은 다음 새로고침에서 확실히 뒤로, 기록은 밤 백업 때 Claude가 분석
 function seenToday() { const d = todayStr(state.day), s0 = ls.get('seen', null); return s0 && s0.d === d ? s0 : { d, ids: {}, looks: [] }; }
-function noteSkip(combos) {
+function noteSkip(combos, fb) {
   if (!combos?.length) return;
   const sn = seenToday();
   for (const c of combos) { for (const it of [c.t, c.in, c.mid, c.b, c.s]) if (it) sn.ids[it.id] = (sn.ids[it.id] || 0) + 1; if (c.look && !sn.looks.includes(c.look.id)) sn.looks.push(c.look.id); }
   ls.set('seen', sn);
-  const log = ls.get('skipLog', []); log.push({ date: sn.d, at: Date.now(), picks: combos.map(c => ({ ...obIds(c), ai: null, lsim: c.lsim ? +c.lsim.toFixed(2) : null })) });
+  const log = ls.get('skipLog', []), why = fb && (fb.reasons.length || fb.culprits.length || fb.note) ? { reasons: fb.reasons, culprits: fb.culprits, note: fb.note, feel: dayWeather()?.feel ?? null } : {};   // v2.55 이유
+  log.push({ date: sn.d, at: Date.now(), picks: combos.map(c => ({ ...obIds(c), ai: null, lsim: c.lsim ? +c.lsim.toFixed(2) : null })), ...why });
   ls.set('skipLog', log.slice(-120));
 }
 // 최근 2주 동안 3번 넘게 넘겼고 그 뒤로 안 입은 옷은 조금 뒤로 (코트는 매일 같아도 돼서 빼고)
@@ -3028,6 +3059,9 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (x.recent) { for (const it of [t, inn, b, o, mid, s]) if (it && x.recent[it.id]) score += Math.min(4, x.recent[it.id]); score += Math.min(2.5, x.recent['P' + t.id + '|' + b.id] || 0) + (o ? Math.min(2, x.recent['Q' + o.id + '|' + t.id] || 0) : 0); }   // v2.28 어제·그제 추천 반복 줄이기
   if (x.seen) for (const [it, w] of [[t, 4], [inn, 2], [mid, 1], [b, 2.5], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);   // v2.40 오늘 새로고침으로 넘긴 옷
   if (x.skipPen) for (const it of [t, inn, mid, b]) if (it && x.skipPen[it.id]) score += x.skipPen[it.id];   // v2.40 2주 동안 자주 넘긴 옷
+  if (L.tired) for (const [it, w] of [[t, 3], [inn, 1.5], [mid, 1.5], [b, 2.5], [s, 1], [o, 1.5]]) if (it && L.tired[it.id]) score += w * Math.min(2, L.tired[it.id]);   // v2.55 '같은 옷만 나와요'
+  if (L.vibe) { const v = [o, t, b, s].filter(Boolean).map(i => fabricOf(i).dr), dr = v.reduce((a, c) => a + c, 0) / v.length;   // v2.55 '너무 캐주얼'·'너무 포멀' → 격식 쪽으로 기울기
+    score += L.vibe > 0 ? Math.min(2, L.vibe) * Math.max(0, 2.8 - dr) * 2.5 : Math.min(2, -L.vibe) * Math.max(0, dr - 3.1) * 2.5; }
   score += Math.random() * 1.2;                            // 매번 살짝 다르게
   return { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk, gram, cm, trend, harm, pat };
 }
@@ -4109,15 +4143,11 @@ function renderOutfit() {
     if (!confirm('AI 스타일리스트가 후보 중에서 3안을 다시 골라요. 1번에 20원 안팎이 들어요. 할까요?')) return;
     state.aiOnce = true; state.combos = planFor(true); state.pick = 0; state.selItem = null; renderOutfit();
   };
-  $('refreshBtn').onclick = async () => {
+  $('refreshBtn').onclick = () => {
     const ai = aiPickOn() && aiKey();
     if (ai && !confirm('새로고침하면 AI 스타일리스트가 다시 골라요 (1번에 20원 안팎). 새로고침할까요?')) return;
     state.aiOnce = ai;
-    try { await loadWeather(false); } catch {}
-    noteSkip(state.combos);   // v2.40
-    const avoid = state.combos.flatMap(x => [x.t.id, x.b.id]);
-    state.combos = planFor(true, avoid); state.pick = 0; state.selItem = null; state.undo = null;
-    renderWeather(); renderOutfit(); toast('새로운 조합으로 바꿨어요');
+    openRefreshFb();   // v2.55 넘길 때마다 이유 묻기
   };
   $('wearBtn').onclick = () => wear(c);
   $('nopeBtn').onclick = () => openPickFb(ck);
@@ -4468,12 +4498,47 @@ function renderFbBanner() {
 let fbMode = 'log', fbPick = null;
 function fbSheetMode(m) {
   fbMode = m;
-  $('fbRate').style.display = m === 'pick' ? 'none' : '';
+  $('fbRate').style.display = m === 'pick' || m === 'refresh' ? 'none' : '';
   $('fbReasonLab').textContent = m === 'pick' ? '어디가 별로예요? (여러 개 가능)' : '뭐가 이상했어요? (여러 개 가능)';
   $('fbItemLab').textContent = m === 'pick' ? '걸리는 옷 (선택)' : '특히 문제였던 아이템 (선택)';
-  $('fbSave').textContent = m === 'pick' ? '저장하고 새 코디' : '저장';
+  $('fbSave').textContent = m === 'pick' ? '저장하고 새 코디' : m === 'refresh' ? '넘기기' : '저장';
+  if (m === 'refresh') { $('fbReasonLab').textContent = '왜 넘겨요? (안 골라도 넘어가요)'; $('fbItemLab').textContent = '걸리는 옷 (선택)'; }
 }
 // v2.35 추천 코디 '이 코디 별로예요'
+// v2.55 새로고침 = 이유 묻고 넘기기
+function openRefreshFb() {
+  if (!state.combos?.length) return doRefresh(null);
+  fbSheetMode('refresh'); fbLog = null; fbPick = null;
+  fbDraft = { rating: 'bad', reasons: [], culprits: [] };
+  const seen = new Set(), its = [];
+  for (const c of state.combos) for (const i of [c.o, c.mid, c.t, c.in, c.b, c.s]) if (i && !seen.has(i.id)) { seen.add(i.id); its.push(i); }
+  $('fbTitle').textContent = state.combos.length + '안 다 넘길게요';
+  $('fbThumbs').innerHTML = '';
+  $('fbItems').innerHTML = its.map(i => '<button data-id="' + esc(i.id) + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>').join('');
+  $('fbNote').value = ''; $('fbNote').placeholder = '예: 후드티는 이제 그만';
+  $('fbClear').style.display = 'none';
+  drawFb();
+  $('fbSheet').classList.add('on');
+}
+async function doRefresh(fb) {
+  try { await loadWeather(false); } catch {}
+  noteSkip(state.combos, fb);   // v2.40 · v2.55 이유도
+  if (fb && (fb.reasons.length || fb.culprits.length)) computeLearn();
+  const avoid = state.combos.flatMap(x => [x.t.id, x.b.id]);
+  state.combos = planFor(true, avoid); state.pick = 0; state.selItem = null; state.undo = null;
+  renderWeather(); renderOutfit();
+  toast(fb && (fb.reasons.length || fb.culprits.length) ? '이유를 기억해 둘게요. 새 조합으로 바꿨어요' : '새로운 조합으로 바꿨어요');
+}
+async function saveRefreshFb() {
+  const fb = { reasons: fbDraft.reasons.slice(), culprits: fbDraft.culprits.slice(), note: $('fbNote').value.trim() };
+  $('fbSheet').classList.remove('on'); $('fbNote').placeholder = '예: 브이넥이 너무 깊게 파여서 고민돼요';
+  if (fb.note && fb.culprits.length) {   // 메모 + 고른 옷 → 그 옷 코멘트
+    const date = todayStr(state.day);
+    for (const id of fb.culprits) { const it = state.items.find(i => i.id === id); if (!it || notesOf(it).some(n => n.date === date && n.text === fb.note)) continue; await addNote(it, fb.note, 'fb', date); await dbPut('items', it); }
+    state.items = await dbAll('items');
+  }
+  await doRefresh(fb);
+}
 function openPickFb(k) {
   const c = state.combos[k]; if (!c) return;
   fbSheetMode('pick'); fbLog = null; fbPick = { k, c };
@@ -4531,11 +4596,12 @@ function openFb(date, rating) {
 function drawFb() {
   $('fbRate').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === fbDraft.rating));
   $('fbBad').style.display = fbDraft.rating === 'bad' ? '' : 'none';
-  $('fbReasons').innerHTML = (fbMode === 'pick' ? PICK_REASONS : FB_REASONS.filter(([k]) => useSits() || k !== 'sit')).map(([k, v]) => '<button data-v="' + k + '" class="' + (fbDraft.reasons.includes(k) ? 'on' : '') + '">' + v + '</button>').join('');
+  $('fbReasons').innerHTML = (fbMode === 'pick' ? PICK_REASONS : fbMode === 'refresh' ? REFRESH_REASONS : FB_REASONS.filter(([k]) => useSits() || k !== 'sit')).map(([k, v]) => '<button data-v="' + k + '" class="' + (fbDraft.reasons.includes(k) ? 'on' : '') + '">' + v + '</button>').join('');
   $('fbItems').querySelectorAll('button').forEach(b => b.classList.toggle('on', fbDraft.culprits.includes(b.dataset.id)));
 }
 async function saveFb() {
   if (fbMode === 'pick') return savePickFb();
+  if (fbMode === 'refresh') return saveRefreshFb();
   if (fbDraft.rating === 'bad' && !fbDraft.reasons.length) { toast('이유를 하나 이상 골라 주세요'); return; }
   const prevNote = fbLog.fb?.note || '';
   fbLog.fb = { rating: fbDraft.rating, reasons: fbDraft.rating === 'bad' ? fbDraft.reasons : [], culprits: fbDraft.rating === 'bad' ? fbDraft.culprits : [], note: $('fbNote').value.trim(), at: Date.now() };
@@ -4555,6 +4621,10 @@ function renderLearn() {
   if (L.bias) rows.push('체감 보정: ' + (L.bias > 0 ? '더위를 타는 편이라 ' + L.bias + '℃ 덜 따뜻하게' : '추위를 타는 편이라 ' + -L.bias + '℃ 더 따뜻하게'));
   if (L.badCombos.size) rows.push('다시 추천하지 않는 조합 ' + L.badCombos.size + '개');
   if (L.nSkip) rows.push('입기 전에 별로라고 한 코디 ' + L.nSkip + '개 (조합은 빼고, 이유는 약하게 반영)');
+  if (L.nRefresh) rows.push('이유를 남기고 새로고침한 횟수 ' + L.nRefresh + '번 (최근 30일)');
+  const tired = Object.keys(L.tired || {}).filter(id => by[id] && L.tired[id] >= .3);
+  if (tired.length) rows.push('며칠 쉬는 옷: ' + tired.map(id => by[id].color + ' ' + by[id].sub).join(', '));
+  if (Math.abs(L.vibe || 0) >= .3) rows.push(L.vibe > 0 ? '캐주얼·스포티한 조합을 줄이는 중' : '포멀한 조합을 줄이는 중');
   if (L.badColors.size) rows.push('피하는 색 짝: ' + [...L.badColors].map(k => k.replace('|', '+')).join(', '));
   if (L.badFits.size) rows.push('피하는 핏 짝(상의+하의): ' + [...L.badFits].map(k => k.split('|').map(n => FITS[n - 1][1]).join('+')).join(', '));
   const bad = Object.keys(L.itemBad).filter(id => by[id]);
@@ -6557,7 +6627,7 @@ $('detailAll').onclick = async () => {
 $('sampleDel').onclick = delSamples;
 /* v2.17 새 버전 확인: 홈 화면 앱은 예전 화면을 붙잡고 있을 때가 많아서(사용자: GitHub에선 2.16인데 홈 화면은 2.13)
    열 때·다시 볼 때마다 서버의 index.html 버전을 캐시 없이 확인 → 다르면 '업데이트' 버튼 (데이터는 그대로) */
-const APP_VER = '2.53';
+const APP_VER = (document.body.innerHTML.match(/Open-Meteo · 버전 ([\d.]+)/) || [])[1] || '';   // v2.55 화면 아래 버전 글자에서 읽음 (2.54는 여기만 2.53으로 남아서 '새 버전' 배너가 계속 떴음)
 let updChecked = 0;
 async function checkUpdate() {
   if (Date.now() - updChecked < 60000) return; updChecked = Date.now();
