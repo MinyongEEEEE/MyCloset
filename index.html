@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.56</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.57</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -6125,8 +6125,21 @@ async function importUpdate(d) {
   let nk = 0;   // v2.29 Claude 저장소에 이미 있는 사진 목록 (가벼운 백업에서 뺄 사진)
   if (Array.isArray(d.known) && d.known.length) { const k = new Set(ls.get('claudeKnown', [])), b0 = k.size; for (const h of d.known) if (/^[0-9a-f]{20}\.\w+$/.test(h)) k.add(h); nk = k.size - b0; ls.set('claudeKnown', [...k].slice(-6000)); }
   if (d.taste && (d.taste.text || (d.taste.bullets || []).length)) ls.set('claudeTaste', { at: d.at || Date.now(), text: String(d.taste.text || '').slice(0, 400), bullets: (d.taste.bullets || []).map(String).slice(0, 6) });
+  let nr = 0;   // v2.57 지운 옷 id → 남긴 옷 id (사용자 12-14: 똑같은 데님이 두 벌 등록돼서 하나 지움 → 그 옷이 들어간 좋았던 착장 기록이 학습에서 빠짐)
+  if (d.remap && typeof d.remap === 'object') {
+    const M = Object.fromEntries(Object.entries(d.remap).filter(([a, b]) => a && b && a !== b && state.items.some(i => i.id === b) && !state.items.some(i => i.id === a)));
+    const sw = v => Array.isArray(v) ? v.map(sw) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sw(x)])) : typeof v === 'string' && M[v] ? (nr++, M[v]) : v;
+    if (Object.keys(M).length) {
+      for (const l of state.logs) { const n0 = nr, nl = sw(l); if (nr > n0) await dbPut('logs', nl); }
+      state.logs = await dbAll('logs');
+      for (const o of await dbAll('outfits')) { const n0 = nr, no = sw(o); if (nr > n0) await dbPut('outfits', no); }
+      state.outfits = await dbAll('outfits');
+      ls.set('skips', sw(skipsAll())); ls.set('skipLog', sw(ls.get('skipLog', []))); ls.set('cmpLog', sw(ls.get('cmpLog', [])));
+      if (nr) computeLearn();
+    }
+  }
   state.items = await dbAll('items');
-  const parts = [n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : ''].filter(Boolean);
+  const parts = [nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
