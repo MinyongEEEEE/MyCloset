@@ -549,7 +549,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.53</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.54</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1534,8 +1534,8 @@ function hsl0(hex) {
 }
 // 실제 색(사진) 우선, 없으면 색 이름의 대표색
 /* v2.49 속도: 옷 하나의 색 계산은 한 번만 (옷을 고치면 state.items가 새 객체라 자동으로 다시 계산) */
-const RO_MEMO = new WeakMap(), HEX_MEMO = new WeakMap(), THEX_MEMO = new WeakMap(), HSL_MEMO = new Map();
-const forgetColor = it => { RO_MEMO.delete(it); HEX_MEMO.delete(it); THEX_MEMO.delete(it); };   // 같은 옷 객체의 색을 바꿀 때
+const RO_MEMO = new WeakMap(), HEX_MEMO = new WeakMap(), THEX_MEMO = new WeakMap(), HSL_MEMO = new Map(), RGBN_MEMO = new WeakMap();
+const forgetColor = it => { RO_MEMO.delete(it); HEX_MEMO.delete(it); THEX_MEMO.delete(it); RGBN_MEMO.delete(it); };   // 같은 옷 객체의 색을 바꿀 때
 const realOk = it => { if (!it) return null; if (RO_MEMO.has(it)) return RO_MEMO.get(it); const r = it.real && !it.real.off && it.real.key === imgKey(it) ? it.real : null; RO_MEMO.set(it, r); return r; };
 const realHSL = it => (it.pick?.hex && hsl(it.pick.hex)) || realOk(it) || hsl(colorOf(it.color)[1]);   // v2.46 스포이트로 찍은 색 우선
 const itemHex = it => { if (!it || it.color === '패턴') return null; if (HEX_MEMO.has(it)) return HEX_MEMO.get(it); const h0 = it.pick?.hex || realOk(it)?.hex || colorOf(it.color)[1], h = /^#[0-9a-f]{6}$/i.test(h0) ? h0 : null; HEX_MEMO.set(it, h); return h; };
@@ -1688,6 +1688,27 @@ const GP_TABLE = [], LG_TABLE = [], GP_MEMO = new Map();
 for (const [t, bs] of Object.entries(COLOR_GOOD)) for (const b of bs) { const u = colorOf(t)[1], v = colorOf(b)[1]; if (/^#/.test(u) && /^#/.test(v)) GP_TABLE.push([u, v]); }
 const nearPair = (A, B, table, tag) => { if (!A || !B) return false; const k = tag + A + B; if (GP_MEMO.has(k)) return GP_MEMO.get(k); let best = 1e9; for (const [u, v] of table) { const d = (dE(A, u) + dE(B, v)) / 2; if (d < best) best = d; } const r = best <= 9; GP_MEMO.set(k, r); return r; };
 const goodPair = (top, bot) => !!top && !!bot && !isPatterned(top) && !isPatterned(bot) && nearPair(tableHex(top), tableHex(bot), GP_TABLE, 'g');
+/* v2.54 색 이름 대신 실제 색으로 (사용자: "색깔 이야기할 때 rgb 컬러로 묶어서, 그레이~가 붙어 있다고 다 그레이라고 하지 말고")
+   스포이트 색(직접 찍은 것, Claude가 사진에서 찍은 것)이 있으면 그 색에서 가까운 색 이름들(가장 가까운 것 +4 안, 8 이하)로 봄. 밝기 차이는 절반만 셈(어두운 옷도 색 방향으로)
+   원래 이름은 (1) 가까우면(15 안) 또는 (2) 유채색 이름인데 찍은 색도 같은 색 방향(50° 안)이면 그대로 둠
+   사용자 12-13: 네이비 발마칸 #15171c 은 네이비 맞음, 브라운 하프코트 #322827 은 브라운 맞음, 카키 더플·바버는 차콜 올리브 카키
+   → 무채색 이름(그레이·차콜·블랙·화이트)만 밝기로 갈림 (예: '그레이' 헨리넥 #62605d → 차콜). 실버는 소품만 */
+const wDE = (a, b) => { const p = labOf(a), q = labOf(b); return Math.hypot((p[0] - q[0]) * .5, p[1] - q[1], p[2] - q[2]); };
+const labHue = l => (Math.atan2(l[2], l[1]) * 180 / Math.PI + 360) % 360, labC = l => Math.hypot(l[1], l[2]);
+function rgbNames(it) {
+  if (!it) return []; if (RGBN_MEMO.has(it)) return RGBN_MEMO.get(it);
+  const base = it.cat === 'bottom' ? bottomKeys(it) : [it.color], hx = it.pick?.hex;
+  let out = base;
+  if (hx && /^#[0-9a-f]{6}$/i.test(hx) && it.color !== '패턴' && !isPatterned(it)) {
+    const acc = ['acc', 'bag'].includes(it.cat), r = COLORS.filter(c => /^#[0-9a-f]{6}$/i.test(c[1]) && (acc || c[0] !== '실버')).map(c => [wDE(hx, c[1]), c[0]]).sort((a, b) => a[0] - b[0]), lim = Math.max(r[0][0] + .01, Math.min(8, r[0][0] + 4));
+    const L = labOf(hx), keep = base.filter(b => { const c = colorOf(b); if (c[0] !== b || !/^#/.test(c[1])) return false; const q = labOf(c[1]);
+      return wDE(hx, c[1]) <= 15 || (labC(q) >= 10 && labC(L) >= 3 && hueDiff(labHue(L), labHue(q)) <= 50); });
+    const chroma = keep.some(b => labC(labOf(colorOf(b)[1])) >= 10);   // 유채색 이름이 맞으면 그 이름만 (네이비 코트를 블랙 코트로 세지 않음)
+    out = chroma ? keep : [...keep, ...r.filter(x => x[0] <= lim && !keep.includes(x[1])).map(x => x[1])];
+  }
+  RGBN_MEMO.set(it, out); return out;
+}
+const colIs = (want, it) => rgbNames(it).some(n => lkCol(want, n));   // 사진 속 색 이름 ↔ 내 옷 실제 색
 
 function colorEval(list) {
   const its = list.filter(Boolean), cs = its.map(i => i.color);
@@ -3444,7 +3465,7 @@ const FAM_SUB = s => /니트|터틀넥/.test(s) ? 'knit' : /셔츠/.test(s) ? 's
 const COL_FAM = [['그린', '라이트그린', '카키'], ['블루', '스카이블루', '소라', '데님'], ['네이비', '딥블루', '진청'], ['블랙', '차콜'], ['그레이', '실버'], ['화이트', '아이보리', '크림'], ['베이지'], ['브라운', '테라코타'], ['레드', '버건디', '오렌지'], ['옐로', '골드'], ['핑크'], ['퍼플'], ['연청', '중청']];
 const colFam = c => COL_FAM.findIndex(g => g.includes(c));
 const texCls = it => { const x = it?.tex || ''; return /헤어리|브러시드|모헤어/.test(x) ? '보송한' : /골지|케이블/.test(x) ? '골지' : /하이게이지|매끈/.test(x) ? '매끈한' : /워싱|피그먼트/.test(x) ? '워싱' : x ? x.split(' ')[0] : ''; };
-const nearOf = c => owned().filter(i => i.id !== c.id && i.cat === c.cat && FAM_SUB(i.sub) === FAM_SUB(c.sub) && colFam(i.color) >= 0 && colFam(i.color) === colFam(c.color));
+const nearOf = c => owned().filter(i => i.id !== c.id && i.cat === c.cat && FAM_SUB(i.sub) === FAM_SUB(c.sub) && (i.pick && c.pick ? dE(i.pick.hex, c.pick.hex) <= 12 : rgbNames(i).some(a => rgbNames(c).some(b => colFam(a) >= 0 && colFam(a) === colFam(b)))));   // v2.54 찍은 색끼리는 ΔE 12 안
 const similarOf = c => owned().filter(i => i.id !== c.id && i.cat === c.cat && i.sub === c.sub && (layerKey(i.color) === layerKey(c.color) || (c.cat === 'bottom' && bottomKeys(i)[0] === bottomKeys(c)[0])));
 function closetMoods() {
   const n = {}; for (const i of owned()) if (!['acc', 'bag'].includes(i.cat)) for (const m of moodsOf(i)) n[m] = (n[m] || 0) + 1;
@@ -5412,8 +5433,8 @@ const buyState = () => ({ skip: {}, bought: {}, ...ls.get('buy', {}) });
 function lookCover(r, pool) {
   const tp = r.parts.filter(p => !LK_LOW[p.kind] && p.kind !== 'tie'); if (!tp.length || tp.length > 3) return false;
   const used = new Set();
-  for (const p of tp) { const it = pool.find(i => !used.has(i) && i.cat !== 'bottom' && lkKinds(i).includes(p.kind) && (!p.col || lkCol(p.col, i.color)) && (!LK_PAT.test(p.txt) || isPatterned(i))); if (!it) return false; used.add(it); }
-  for (const p of r.parts) if ((p.kind === 'pants' || p.kind === 'denim') && p.col && !pool.some(i => i.cat === 'bottom' && lkKinds(i).includes(p.kind) && (lkCol(p.col, i.color) || bottomKeys(i).some(q => lkCol(p.col, q))))) return false;
+  for (const p of tp) { const it = pool.find(i => !used.has(i) && i.cat !== 'bottom' && lkKinds(i).includes(p.kind) && (!p.col || colIs(p.col, i)) && (!LK_PAT.test(p.txt) || isPatterned(i))); if (!it) return false; used.add(it); }
+  for (const p of r.parts) if ((p.kind === 'pants' || p.kind === 'denim') && p.col && !pool.some(i => i.cat === 'bottom' && lkKinds(i).includes(p.kind) && colIs(p.col, i))) return false;
   return true;
 }
 function buyItem(m) {   // 후보를 옷처럼 (종류 이름은 옷장 목록의 세부 종류로)
@@ -5902,7 +5923,7 @@ async function importUpdate(d) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i])), n = { notes: 0, fixes: 0, picks: 0 };
   for (const [id, f] of Object.entries(d.fixes || {})) { const it = by[id]; if (!it || !f) continue;
     for (const k of FIX_KEYS) if (k in f) { if (k === 'sub' && !(SUBS[it.cat] || []).some(x => x[0] === f.sub)) continue; if (k === 'color' && !COLORS.some(x => x[0] === f.color)) continue; it[k] = f[k]; }
-    delete it.review; await dbPut('items', it); n.fixes++; }
+    delete it.review; forgetColor(it); await dbPut('items', it); n.fixes++; }
   for (const [id, m] of Object.entries(d.notes || {})) { const it = by[id]; if (!it || !m) continue;
     for (const nt of notesOf(it)) if (m[nt.id]) { applyRx(it, nt, m[nt.id]); n.notes++; }
     await dbPut('items', it); }
