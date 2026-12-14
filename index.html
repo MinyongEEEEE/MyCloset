@@ -529,6 +529,11 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <div id="learnBox" class="small"></div>
     <button class="btn danger" id="learnReset">피드백 모두 지우기</button>
   </div>
+  <div class="card stack" id="tcCard" hidden>
+    <h3>사진 태그 확인</h3>
+    <div class="small muted" id="tcInfo"></div>
+    <button class="btn" id="tcStart">확인 시작</button>
+  </div>
   <div class="card stack">
     <h3>백업</h3>
     <div class="small muted">데이터는 이 폰에만 있어요 · 가끔 백업해 두세요</div>
@@ -556,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.66</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.67</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -4719,6 +4724,76 @@ function whyFor(c) {
 // ---------- 피드백: 배너 / 시트 ----------
 let fbLog = null, fbDraft = null;
 // 백업 알림: 옷이 5벌 이상인데 2주 넘게 백업 안 했으면 (나중에 → 3일 뒤 다시)
+/* v2.67 D1-b 사진 태그 확인 (GPT·사용자 12-15 승인)
+   · 목록(사진 id, 층, 표본 종류, 가중치)은 Claude 업데이트 파일로만 받고 화면엔 안 보여줌. 순서는 처음 받을 때 시드로 한 번 섞어 고정
+   · 답은 그 사진의 tags.h에만 저장 (기존 태그 그대로, 기존 태그는 화면에 안 보여줌). 추천·재현 계산은 tags.h를 안 읽음
+   · '모르겠어요'(unk)와 '해당 없음'(na)은 따로. 겉옷·이너 '없음'이면 딸린 질문은 자동 na. 건너뛴 사진은 끝에서 다시 */
+const TC_Q = [
+  ['outer', '겉옷', [['none', '없음'], ['coat', '코트'], ['jacket', '재킷'], ['padding', '패딩'], ['cardigan', '가디건'], ['fleece', '플리스'], ['hoodzip', '후드집업'], ['unk', '모르겠어요']]],
+  ['oFit', '겉옷 핏', [['slim', '슬림'], ['reg', '레귤러'], ['over', '오버'], ['na', '해당 없음'], ['unk', '모르겠어요']], a => a.outer === 'none'],
+  ['oLen', '겉옷 기장', [['short', '짧음'], ['mid', '보통'], ['long', '김'], ['na', '해당 없음'], ['unk', '모르겠어요']], a => a.outer === 'none'],
+  ['tFit', '상의 핏', [['slim', '슬림'], ['reg', '레귤러'], ['over', '오버'], ['na', '해당 없음'], ['unk', '모르겠어요']]],
+  ['tLen', '상의 기장', [['short', '짧음'], ['mid', '보통'], ['long', '김'], ['na', '해당 없음'], ['unk', '모르겠어요']]],
+  ['inner', '이너 (상의 안에 보이는 옷)', [['yes', '있음'], ['none', '없음'], ['unk', '모르겠어요']]],
+  ['iFit', '이너 핏', [['slim', '슬림'], ['reg', '레귤러'], ['over', '오버'], ['na', '해당 없음'], ['unk', '모르겠어요']], a => a.inner === 'none'],
+  ['bFit', '바지 핏', [['slim', '슬림'], ['reg', '레귤러'], ['wide', '와이드'], ['na', '해당 없음'], ['unk', '모르겠어요']]],
+  ['bLen', '바지 기장', [['short', '짧음'], ['mid', '보통'], ['long', '김'], ['na', '해당 없음'], ['unk', '모르겠어요']]],
+  ['pat', '무늬가 핵심인 옷', [['yes', '있어요'], ['no', '없어요'], ['unk', '모르겠어요']]],
+  ['shoe', '신발', [['leather', '구두나 로퍼'], ['sneaker', '스니커즈'], ['boots', '부츠'], ['na', '안 보여요'], ['unk', '모르겠어요']]],
+  ['shoeVol', '신발 부피', [['slim', '슬림'], ['mid', '보통'], ['bulky', '볼륨'], ['na', '해당 없음'], ['unk', '모르겠어요']], a => a.shoe === 'na'],
+  ['sil', '전체 실루엣', [['I', '일자'], ['H', '위아래 비슷'], ['A', '아래가 넓음'], ['Y', '위가 넓음'], ['unk', '모르겠어요']]],
+  ['drop', '드롭 숄더', [['no', '아니에요'], ['drop', '드롭'], ['big', '과한 드롭'], ['na', '해당 없음'], ['unk', '모르겠어요']]]
+];
+const tcPlan = () => ls.get('tagCheck', null);
+function tcImport(src) {   // 같은 시드 목록이면 순서·진행 그대로, 처음이면 시드로 한 번 섞어서 고정
+  if (!src || !Array.isArray(src.items) || !src.items.length) return 0;
+  const old = tcPlan(), ids = src.items.map(x => x.id).filter(Boolean);
+  if (old && old.seed === src.seed && old.order.length === ids.length && ids.every(i => old.order.includes(i))) { ls.set('tagCheck', { ...old, meta: src }); return ids.length; }
+  let a = (parseInt(String(src.seed).replace(/\D/g, ''), 10) || 1) >>> 0; const rnd = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const order = [...ids]; for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  ls.set('tagCheck', { seed: src.seed, order, pos: 0, skipped: [], meta: src, made: Date.now() }); return ids.length;
+}
+const tcLook = id => (state.looks || []).find(r => r.id === id) || null;
+const tcVisible = a => TC_Q.filter(q => !(q[3] && q[3](a)));
+const tcDone = id => { const a = tcLook(id)?.tags?.h?.a; return !!a && tcVisible(a).every(q => a[q[0]]); };
+function tcStats() { const P = tcPlan(); if (!P) return null; const have = P.order.filter(i => tcLook(i)); return { n: P.order.length, have: have.length, done: have.filter(tcDone).length }; }
+function renderTcCard() {
+  const S = tcStats(), c = $('tcCard'); if (!c) return; c.hidden = !S; if (!S) return;
+  $('tcInfo').textContent = S.done + ' / ' + S.n + '장 확인했어요' + (S.have < S.n ? ' (옷장에 없는 사진 ' + (S.n - S.have) + '장)' : '');
+  $('tcStart').textContent = S.done ? (S.done >= S.have ? '다시 보기' : '이어서 하기') : '확인 시작';
+}
+async function tcSave(id, a) {   // tags.h에만. 기존 태그 키는 그대로
+  const all = await dbAll('inspo'), r = all.find(x => x.id === id); if (!r) return;
+  const h0 = r.tags?.h, h = { by: 'user', v: 1, first: h0?.first || Date.now(), at: Date.now(), a };
+  r.tags = { ...(r.tags || {}), h }; await dbPut('inspo', r);
+  const m = tcLook(id); if (m) m.tags = { ...(m.tags || {}), h };
+}
+function tcNextPos(P, from) {   // 다음 칸, 끝이면 확인 안 끝난(건너뛴) 사진 중 첫 번째로
+  for (let k = from + 1; k < P.order.length; k++) if (tcLook(P.order[k])) return k;
+  const k2 = P.order.findIndex(i => tcLook(i) && !tcDone(i)); return k2 >= 0 ? k2 : -1;
+}
+function openTagCheck() {
+  const P = tcPlan(); if (!P) return;
+  let d = $('tcView'); if (!d) { d = document.createElement('div'); d.id = 'tcView'; d.className = 'sheet'; document.body.appendChild(d); }
+  if (!tcLook(P.order[P.pos])) { const k = tcNextPos(P, P.pos); if (k < 0) { toast('확인할 사진이 없어요'); return; } P.pos = k; ls.set('tagCheck', P); }
+  const id = P.order[P.pos], r = tcLook(id), a = { ...(r.tags?.h?.a || {}) }, S = tcStats();
+  for (const q of TC_Q) if (q[3] && q[3](a)) a[q[0]] = 'na';
+  d.innerHTML = '<div class="panel stack"><div class="head" style="margin:0"><h2>' + (P.pos + 1) + ' / ' + P.order.length + '</h2><button class="btn" id="tcClose" style="min-height:40px">닫기</button></div>' +
+    '<div class="small muted">확인 끝 ' + S.done + '장 · 사진에 보이는 그대로 골라 주세요</div>' +
+    '<img src="' + r.photo + '" alt="" style="width:100%;max-height:45vh;object-fit:contain;border-radius:14px;background:#fff">' +
+    tcVisible(a).map(q => '<div class="field"><span class="lab">' + esc(q[1]) + '</span><div class="chips" data-q="' + q[0] + '">' + q[2].map(([v, t]) => '<button data-v="' + v + '"' + (a[q[0]] === v ? ' class="on"' : '') + '>' + esc(t) + '</button>').join('') + '</div></div>').join('') +
+    '<div class="row"><button class="btn" id="tcPrev">이전</button><button class="btn" id="tcSkip">건너뛰기</button><button class="btn pri" id="tcNext">다음</button></div></div>';
+  d.classList.add('on');
+  d.querySelectorAll('.chips[data-q] button').forEach(b => b.onclick = async () => {
+    const q = b.parentElement.dataset.q, a0 = { ...a }; a[q] = b.dataset.v;
+    for (const x of TC_Q) if (x[3]) { if (x[3](a)) a[x[0]] = 'na'; else if (x[3](a0) && a[x[0]] === 'na') delete a[x[0]]; }   // 없음 → 있음으로 바꾸면 자동 '해당 없음'은 다시 비움
+    await tcSave(id, a); const P2 = tcPlan(); P2.skipped = (P2.skipped || []).filter(i => i !== id); ls.set('tagCheck', P2); openTagCheck(); renderTcCard(); });
+  const go = k => { const P2 = tcPlan(); if (k < 0) { d.classList.remove('on'); toast('모두 확인했어요. 가벼운 백업을 Claude에게 보내 주세요'); renderTcCard(); return; } P2.pos = k; ls.set('tagCheck', P2); openTagCheck(); };
+  $('tcClose').onclick = () => { d.classList.remove('on'); renderTcCard(); };
+  $('tcPrev').onclick = () => { const P2 = tcPlan(); for (let k = P2.pos - 1; k >= 0; k--) if (tcLook(P2.order[k])) return go(k); toast('첫 사진이에요'); };
+  $('tcSkip').onclick = () => { const P2 = tcPlan(); if (!tcDone(id) && !(P2.skipped || []).includes(id)) { P2.skipped = [...(P2.skipped || []), id]; ls.set('tagCheck', P2); } go(tcNextPos(tcPlan(), P2.pos)); };
+  $('tcNext').onclick = () => { if (!tcDone(id)) { toast('모든 질문에 답해 주세요. 애매하면 모르겠어요를 골라 주세요'); return; } go(tcNextPos(tcPlan(), tcPlan().pos)); };
+}
 function renderBackupBanner() {
   const last = ls.get('lastBackup', 0), snooze = ls.get('backupSnooze', 0), now = Date.now();
   const real = state.items.filter(i => !i.sample && !i.basic);
@@ -6279,7 +6354,7 @@ async function delSamples() {
    ========================================================= */
 async function exportData() {
   const inspo = await dbAll('inspo');
-  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll() })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll(), tagCheck: tcPlan() })], { type: 'application/json' });
   const a = document.createElement('a');
   ls.set('lastBackup', Date.now()); setTimeout(renderBackupBanner, 100);
   a.href = URL.createObjectURL(blob); a.download = 'closet-backup-' + todayStr() + '.json';
@@ -6306,7 +6381,7 @@ async function exportLite() {
       if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
       return o;
     };
-    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll() });
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll(), tagCheck: tcPlan() });
     const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
     const mb = (blob.size / 1048576).toFixed(1);
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
@@ -6353,7 +6428,7 @@ async function importUpdate(d) {
   if (na) { state.items = await dbAll('items'); try { await processPhotos(); } catch {} }
   let nt = 0;   // v2.45 사진을 직접 보고 적은 구조 태그 (실루엣·밝기 대비·조각마다 핏·기장·소재·입는 법)
   if (d.inspoTags && typeof d.inspoTags === 'object') { const all = await dbAll('inspo');
-    for (const [id, v] of Object.entries(d.inspoTags)) { const r = all.find(x => x.id === id); if (!r || !v || typeof v !== 'object') continue; r.tags = v; await dbPut('inspo', r); nt++; }
+    for (const [id, v] of Object.entries(d.inspoTags)) { const r = all.find(x => x.id === id); if (!r || !v || typeof v !== 'object') continue; const h = r.tags?.h; r.tags = h ? { ...v, h } : v; await dbPut('inspo', r); nt++; }   // v2.67 사람 확인(tags.h)은 지키기
     if (nt) await loadLiked(); }
   let nk = 0;   // v2.29 Claude 저장소에 이미 있는 사진 목록 (가벼운 백업에서 뺄 사진)
   if (Array.isArray(d.known) && d.known.length) { const k = new Set(ls.get('claudeKnown', [])), b0 = k.size; for (const h of d.known) if (/^[0-9a-f]{20}\.\w+$/.test(h)) k.add(h); nk = k.size - b0; ls.set('claudeKnown', [...k].slice(-6000)); }
@@ -6373,7 +6448,8 @@ async function importUpdate(d) {
     }
   }
   state.items = await dbAll('items');
-  const parts = [nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : ''].filter(Boolean);
+  const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
@@ -6396,6 +6472,7 @@ async function importData(file) {
     if (Array.isArray(data.cmpLog)) ls.set('cmpLog', data.cmpLog.slice(-300));   // v2.56
     if (data.lookUse && typeof data.lookUse === 'object' && !Array.isArray(data.lookUse)) lookUseSet({ ...data.lookUse });   // v2.58
     if (Array.isArray(data.likes)) ls.set('likes', data.likes.slice(-200));   // v2.59
+    if (data.tagCheck && Array.isArray(data.tagCheck.order)) ls.set('tagCheck', data.tagCheck);   // v2.67 태그 확인 순서·진행
     for (const o of data.outfits || []) if (o && o.id) await dbPut('outfits', o);
     state.outfits = await dbAll('outfits');
     state.items = await dbAll('items'); state.logs = await dbAll('logs');
@@ -6542,7 +6619,7 @@ function applySitMode() {
   $('fStyleField').style.display = on ? '' : 'none';
   $('useSitsBtn').classList.toggle('on', on);
 }
-function renderAll() { applySitMode(); renderReport(); renderBackupBanner(); renderFbBanner(); renderLearn(); renderWeather(); renderInspoToggle(); renderOutfit(); renderCloset(); renderSaved(); renderTripSummary(); renderLogs(); renderInspo(); }
+function renderAll() { applySitMode(); renderReport(); renderBackupBanner(); renderTcCard(); renderFbBanner(); renderLearn(); renderWeather(); renderInspoToggle(); renderOutfit(); renderCloset(); renderSaved(); renderTripSummary(); renderLogs(); renderInspo(); }
 
 async function refresh(force) {
   try { await loadWeather(force); } catch (e) { state.wx = null; }
@@ -6799,6 +6876,7 @@ $('citySel').innerHTML = CITIES.map(c => '<option' + (c[0] === ls.get('city', '�
 $('citySel').onchange = e => { ls.set('city', e.target.value); toast(e.target.value + ' 기준으로 바꿨어요'); refresh(true); };
 $('gpsBtn').onclick = () => { toast('위치를 다시 찾는 중…'); refresh(true); };
 $('exportBtn').onclick = exportData;
+$('tcStart').onclick = openTagCheck;   // v2.67
 $('liteBtn').onclick = exportLite;
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importData(f); };
