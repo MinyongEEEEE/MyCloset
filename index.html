@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.62</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.63</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2560,6 +2560,61 @@ function grOfCombo(c) {
     uf: grUFit(o || t), um: grMatIt(o || t), tm: o ? grMatIt(t) : null, bm: b ? grMatIt(b) : null,
     con: (() => { if (!b) return null; const d = lumOf(o || t) - lumOf(b); return d < -15 ? 'D' : d > 15 ? 'L' : 'T'; })() };
 }
+/* v2.63 C2-a 재현 신뢰도: 세 가지를 한 점수로 합치지 않고 따로 (GPT·사용자 12-14)
+   ① 재현 가능성 lookStatus  ② 재현 충실도 lookFid  ③ 실제 만족도 lookSat
+   모두 표시 전용. 추천 후보·순위(lkey)·c.role·하드 규칙엔 안 씀. 가중치는 GPT 출발점(종류 .35 색 .25 핏 .15 대비 .10 소재 .10 신발 .05),
+   사진에 정보가 없는 축은 빼고 다시 나눔(재정규화). 아직 확정 아님 */
+const FID_W = { core: .35, col: .25, sil: .15, con: .10, mat: .10, shoe: .05 }, FID_NAME = { core: '종류', col: '색', sil: '핏', con: '밝기 대비', mat: '소재', shoe: '신발' };
+function lookFid(c, r) {
+  if (!c?.t || !r?.parts?.length || r.mine) return null;
+  const f = grOfLook(r); if (!f) return null;
+  /* 사진엔 없는데 날씨 때문에 위에 걸친 두꺼운 겉옷(lookMatch가 허용)은 '입을 수 있나' 쪽 문제라 충실도 비교에선 빼고 그 안쪽 겹을 사진이랑 비교. 표시는 따로 */
+  const lm = lookMatch(c, r), addO = !!(c.o && lm && !lm.map.some(([, i]) => i === c.o));
+  const g = grOfCombo(addO ? { ...c, o: c.mid || null, mid: null } : c), A = {}, add = (k, v) => { if (v != null) (A[k] = A[k] || []).push(v); }, eq = (a, b) => a == null || b == null ? null : a === b ? 1 : 0;
+  add('core', f.ok ? (g.ok === f.ok ? 1 : 0) : (g.ok ? 0 : 1));   // 사진에 겉옷이 없는데 걸치면 다름
+  add('core', eq(f.tk, g.tk)); add('core', f.n === g.n ? 1 : Math.abs(f.n - g.n) === 1 ? .5 : 0);
+  const bp = r.parts.find(p => p.kind === 'pants' || p.kind === 'denim'); if (bp && c.b) add('core', (bp.kind === 'denim') === isDenim(c.b) ? 1 : 0);
+  if (f.oc) add('col', eq(f.oc, g.oc)); if (f.tc) add('col', eq(f.tc, g.tc)); if (f.bc) add('col', eq(f.bc, g.bc));
+  add('sil', eq(f.ol, g.ol)); add('sil', eq(f.bf, g.bf)); add('sil', eq(f.uf, g.uf));
+  if (f.con && g.con) add('con', f.con === g.con ? 1 : f.con === 'T' || g.con === 'T' ? .5 : 0);
+  const KN = ['knit', 'fine', 'hairy', 'rib'], eqM = (a, b) => a == null || b == null ? null : a === b ? 1 : KN.includes(a) && KN.includes(b) ? (a === 'knit' || b === 'knit' ? 1 : .5) : 0;   // 사진은 그냥 '니트', 내 옷은 하이게이지·헤어리처럼 세분이라 니트끼리는 같은 편
+  add('mat', eqM(f.um, g.um)); add('mat', eqM(f.tm, g.tm)); add('mat', eqM(f.bm, g.bm));
+  add('shoe', eq(f.sk, g.sk));
+  let sv = 0, w = 0; const ax = {};
+  for (const [k, a] of Object.entries(A)) { ax[k] = a.reduce((p, q) => p + q, 0) / a.length; sv += FID_W[k] * ax[k]; w += FID_W[k]; }
+  return w ? { v: sv / w, cov: w, ax, addO } : null;
+}
+const fidOf = c => !c?.look || c.look.mine ? null : c._fid !== undefined ? c._fid : (c._fid = lookFid(c, c.look));
+const fidRole = fd => fd && fd.cov >= .6 && fd.v >= .75 ? 'recreate' : 'translate';   // 이름표만 (사용자 12-14 "이름표만 새 기준"). 후보 고르기는 예전 lsim 그대로
+const roleShown = c => c?.look && !c.look.mine ? fidRole(fidOf(c)) : c?.role;
+const fidWord = fd => !fd ? '' : fd.cov < .6 ? '사진 정보가 적어서 핵심만 맞췄어요' : fd.v >= .85 ? '사진이랑 거의 같아요' : fd.v >= .75 ? '사진이랑 핵심은 같아요' : '사진 느낌을 응용했어요';
+const fidAxes = fd => { if (!fd) return ''; const ok = [], no = []; for (const [k, v] of Object.entries(fd.ax)) { if (v >= .75) ok.push(FID_NAME[k]); else if (v < .5) no.push(FID_NAME[k]); }
+  return [ok.length ? '같은 점: ' + ok.join(', ') : '', no.length ? '다른 점: ' + no.join(', ') : '', fd.addO ? '날씨 때문에 겉옷을 하나 더 걸쳤어요' : ''].filter(Boolean).join(' / '); };
+function lookStatus(r) {
+  const dw = state.day ? '내일' : '오늘', tp = r.parts.filter(p => !LK_LOW[p.kind] && p.kind !== 'tie');
+  if (!tp.length || tp.length > 3) return { k: 'shape', t: '겹이 너무 많거나 적어서 따라 입기 대상이 아니에요' };
+  const up = lookPlan(r).filter(x => !LK_LOW[x.p.kind] && x.p.kind !== 'tie');
+  if (up.some(x => !x.hit && !x.near)) return { k: 'none', t: '사진 속 옷 종류가 내 옷장에 없어요' };
+  if (up.some(x => !x.hit)) return { k: 'color', t: '종류는 있는데 색이 달라서 원본 그대로는 어려워요' };
+  const d = state.lookToday?.get(r.id);
+  if (d?.c && d.inLim) return { k: 'today', t: dw + ' 날씨로 따라 입을 수 있어요', c: d.c };
+  if (d?.c) return { k: 'weak', t: '옷은 다 있는데 ' + dw + '은 다른 코디가 더 잘 맞아요', c: d.c };
+  if (d?.none) return { k: 'weather', t: '옷은 다 있는데 ' + dw + ' 날씨나 겹쳐 입기 규칙에 안 맞아요' };
+  return { k: 'own', t: '사진 속 옷은 내 옷장에 다 있어요' };
+}
+function lookSat(id) {
+  const worn = state.logs.filter(l => l.combo?.look === id), rated = worn.filter(l => l.fb), good = rated.filter(l => l.fb.rating === 'good').length;
+  return { n: worn.length, rated: rated.length, good, bad: rated.length - good, likes: likesAll().filter(l => l.look === id).length };
+}
+function c2Html(r, c0) {   // 사진 상세: 세 가지를 따로 한 줄씩
+  if (!r || r.mine || !r.parts?.length) return '';
+  const st = lookStatus(r), c = c0 && c0.look === r ? c0 : st.c, fd = c ? fidOf(c) : null, S = lookSat(r.id);
+  const sat = S.n ? '따라 입은 날 ' + S.n + '번' + (S.rated ? ' (좋았어요 ' + S.good + ', 별로 ' + S.bad + ')' : '') + (S.rated >= 3 ? ', 좋았던 비율 ' + Math.round(S.good / S.rated * 100) + '%' : ', 3번 쌓이면 비율로 보여드려요') : '아직 따라 입은 기록이 없어요';
+  return '<div class="sec" style="text-align:left">따라 입기 정보</div><ul class="why small" style="text-align:left;margin:0" id="c2Info">' +
+    '<li><b>입을 수 있나요</b> ' + esc(st.t) + '</li>' +
+    (fd ? '<li><b>얼마나 같나요</b> ' + esc(fidWord(fd)) + (fidAxes(fd) ? '<br><span class="muted">' + esc(fidAxes(fd)) + '</span>' : '') + '</li>' : '') +
+    '<li><b>입어보니 어땠나요</b> ' + esc(sat + (S.likes ? ' / 좋아요 ' + S.likes + '번' : '')) + '</li></ul>';
+}
 let grMemo = null;
 function grammar() {
   const L = state.looks || [];
@@ -2750,7 +2805,7 @@ function openLiked(id, c) {
   const head = r.mine ? '<div class="sec">' + esc(r.note) + '</div><div class="mythumbs">' + r.its.map(i => '<img src="' + pic(i) + '" alt="">').join('') + '</div>'
     : '<img src="' + r.photo + '" alt="" style="width:100%;max-height:55vh;object-fit:contain;border-radius:14px"><div class="small">' + (r.liked ? '♥ ' : '') + esc(r.note || '') + '</div>';
   d.innerHTML = '<div class="panel stack" style="text-align:center">' + head +
-    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + (r.mine ? '' : !m && r.parts?.length ? planHtml(r) : findHtml(r)) + '<button class="btn" id="lkClose">닫기</button></div>';
+    (rows ? '<ul class="why small" style="text-align:left;margin:0">' + rows + '</ul>' : '') + c2Html(r, c) + (r.mine ? '' : !m && r.parts?.length ? planHtml(r) : findHtml(r)) + '<button class="btn" id="lkClose">닫기</button></div>';
   if ($('planL')) $('planL').onclick = e => { const b = e.target.closest('.pm'); if (!b) return; d.classList.remove('on'); openDetail(state.items.find(i => i.id === b.dataset.id)); };
   if ($('planRun')) $('planRun').onclick = () => {
     const ids = [...state.planAnc]; if (!ids.length) return;
@@ -3272,7 +3327,8 @@ function buildCombos(avoid = [], A0 = null) {
   const LKS = [...(state.useInspo ? state.looks || [] : []), ...myLooks()];   // v2.44 좋았던 착장·코디북도
   if (!AS.length && LKS.length && combos.length) {
     const lim = combos[0].score + LOOK_TOL, cool = lookCool(), skipL = new Set(seenToday().looks);
-    for (const r of LKS) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
+    const tdy = state.lookToday = new Map();   // v2.63 C2-a 사진 상세 표시용 (후보 고르기엔 안 씀)
+    for (const r of LKS) { if (skipL.has(r.id)) continue; const c = recreate(r, x, botC, shoeOpts); tdy.set(r.id, c ? { c, inLim: c.score <= lim } : { none: 1 }); if (!c || c.score > lim + 5) continue;   // 새로고침을 많이 해서 남은 게 없을 때를 위해 +5까지 모아 두고
       c.lkey += (cool[r.id] || 0) - (r.liked || r.mine ? 1.5 : 0); recs.push(c); }
     recs.sort((p, q) => (p.score > lim) - (q.score > lim) || p.lkey - q.lkey);
     /* v2.56 3안 역할 (딥리서치 8장, 사용자 12-14 "바로 바꿔도 됨"): 1안 내 최선 + 2안 따라하기(사진과 닮음 0.75 이상) + 3안 응용(0.6~0.75 또는 추구미 문법)
@@ -3972,7 +4028,7 @@ function reasons(c) {
   { const tr = c.trend || trendScore(c); if (tr.hits.length) out.push('2026 트렌드랑도 맞아요: ' + tr.hits.join(', ')); }   // v2.52
   out.push(...wearTips(c));   // v2.45 입는 법
   if (c.look?.mine) out.push(c.look.note + '을 다른 옷으로 바꿔 입었어요');   // v2.44
-  else if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 ' + (c.role === 'translate' ? '응용했어요 (닮은 정도 ' + Math.round((c.lsim || 0) * 100) + '%)' : '따라 했어요'));   // v2.40 · v2.56
+  else if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 ' + (roleShown(c) === 'translate' ? '응용했어요' : '따라 했어요') + (fidOf(c) ? ' (' + fidWord(fidOf(c)) + ')' : ''));   // v2.40 · v2.56 · v2.63 이름표는 새 충실도
   const S = outfitSet(c);
   if (S) out.push('저장한 색 세트 "' + S.name + '"(' + S.desc + ') 구성을 그대로 맞췄어요');
   const warmOk = dist(layeredWarmth(c.t, c.in), band.top) === 0 && dist(c.b.warmth, band.bottom) === 0;
@@ -4220,7 +4276,7 @@ function renderOutfit() {
     '<button class="head-btn" id="refreshBtn" style="flex:none">새로고침</button></div>' +
     ((() => { const m = [worn ? '<button class="mini-btn" id="backWorn">' + dayW + '의 착장</button>' : '', A ? '<button class="mini-btn" id="anchorOff">원래 추천으로</button>' : '', '<button class="mini-btn" id="pickSelf">직접 고르기</button>', '<button class="mini-btn" id="updImport">업데이트 가져오기</button>', planNote()].filter(Boolean);
       return m.length ? '<div class="minirow plan-note">' + m.join('') + '</div>' : ''; })()) +
-    '<div class="opt" id="optSeg">' + state.combos.map((x, k) => '<button data-k="' + k + '" class="' + (k === state.pick % state.combos.length ? 'on' : '') + '">' + (k + 1) + '안<small>' + esc((x.ai && x.ai.for) || (x.role === 'recreate' ? '따라하기' : x.role === 'translate' ? '응용' : labs[k] ? STYLE_FOR[labs[k]][0] : '')) + '</small></button>').join('') + '</div>' +
+    '<div class="opt" id="optSeg">' + state.combos.map((x, k) => '<button data-k="' + k + '" class="' + (k === state.pick % state.combos.length ? 'on' : '') + '">' + (k + 1) + '안<small>' + esc((x.ai && x.ai.for) || (roleShown(x) === 'recreate' ? '따라하기' : roleShown(x) === 'translate' ? '응용' : labs[k] ? STYLE_FOR[labs[k]][0] : '')) + '</small></button>').join('') + '</div>' +
     diagnosisBox(c, rns[ck] || {}, ck) +
     boardView(c, true) +
     '<div class="chips" id="itemChips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '">' + (i === c.u ? '속: ' : i === c.mid ? '코트 안: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</button>').join('') + '</div>' +
@@ -4233,7 +4289,7 @@ function renderOutfit() {
     (() => { const lm = c.look && (state.useInspo || c.look.mine) ? lookMatch(c, c.look) : null; if (!lm) return '';   // v2.40 어느 사진을 따라 했는지
       if (c.look.mine) { const ch = [c.t, c.in, c.b].filter(i => i && !c.look.orig.has(i.id));   // v2.44 좋았던 착장 변형
         return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt="" style="object-fit:contain;background:#f7f6f3"><span>' + esc(c.look.note) + '을 바꿔 입었어요<small>' + esc(ch.map(shortName).join(', ')) + (ch.length ? '만 다른 옷이에요' : '') + ' · 눌러서 비교</small></span></button>'; }
-      return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt=""><span>' + (c.look.liked ? '♥ ' : '') + (c.role === 'translate' ? '이 추구미 사진 느낌을 내 옷으로 응용했어요<small>' : '이 추구미 사진을 내 옷으로 따라 했어요<small>') + (lm.cTop >= lm.tops ? '겉옷부터 겹치는 방식, 색까지 같아요' : '겉옷이랑 겹치는 방식이 같아요') + ' · 눌러서 비교</small></span></button>'; })() +
+      return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt=""><span>' + (c.look.liked ? '♥ ' : '') + (roleShown(c) === 'translate' ? '이 추구미 사진 느낌을 내 옷으로 응용했어요<small>' : '이 추구미 사진을 내 옷으로 따라 했어요<small>') + (state.day ? '내일' : '오늘') + ' 입을 수 있어요 · ' + (fidOf(c) ? fidWord(fidOf(c)) : lm.cTop >= lm.tops ? '겉옷부터 색까지 같아요' : '겉옷이랑 겹치는 방식이 같아요') + ' · 눌러서 비교</small></span></button>'; })() +   // v2.63 C2-a 한 줄
     (() => { if (c.look) return ''; const m = state.useInspo ? likedMatch(c) : { v: 0 }; if (!m.ref) return '';   // v2.37 어느 ♥ 사진을 닮았는지
       return '<button class="lkrow" id="lkRow" data-id="' + esc(m.ref.id) + '"><img src="' + m.ref.photo + '" alt=""><span>♥ 탐나요 사진이랑 닮았어요<small>' + (m.cTop >= m.tops ? '겉옷이랑 색까지 비슷해요' : '겉옷이랑 입는 방식이 비슷해요') + '</small></span></button>'; })() +
     '<div class="minirow"><button class="mini-btn" id="likeBtn"' + (likedNow(c) ? ' style="border-color:var(--ink);font-weight:600"' : '') + '>' + (likedNow(c) ? '♥ ' + (ck + 1) + '안 좋아요' : (ck + 1) + '안 좋아요') + '</button><button class="mini-btn" id="nopeBtn">' + (ck + 1) + '안 별로예요</button></div>' +   // v2.35 · v2.59 좋아요
@@ -4327,7 +4383,7 @@ function renderWorn(lg) {
    [7-1] 코디북: 저장한 코디 + 직접 만들기
    - 코디는 옷 id만 저장 (사진은 옷장에 있는 걸 그대로 씀)
    ========================================================= */
-const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null, role: c.role || null, lsim: c.lsim ? +c.lsim.toFixed(2) : null });
+const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null, role: c.role || null, lsim: c.lsim ? +c.lsim.toFixed(2) : null, fid: fidOf(c) ? +fidOf(c).v.toFixed(2) : null });   // v2.63 fid = 새 충실도(표시용)
 /* v2.60 C5 니트 안 기본색 티 = 속티(u) (사용자 12-14: 읽을 때만 바꾸고 저장 데이터는 그대로, 앞으로 저장할 때는 속티로)
    조건: 상의가 얇은·두꺼운 니트 + 이너가 티(isTee) + 레이어 규칙상 이너로 안 되는 경우(= 기본색 티) + 속티 칸이 비어 있음
    셔츠·폴로·터틀넥·색 티(보이게 입는 이너)와 역할 정보가 없는 예전 기록(12/3 등)은 그대로 */
