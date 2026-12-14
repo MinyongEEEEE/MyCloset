@@ -556,7 +556,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.65</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.66</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2627,7 +2627,8 @@ function lookStatus(r) {
   return { k: 'own', t: '사진 속 옷은 내 옷장에 다 있어요' };
 }
 function lookSat(id, role) {   // v2.65 role 'colorAlt'면 색 바꿔 입은 날만, 아니면 그것만 빼고 (섞지 않음)
-  const worn = state.logs.filter(l => l.combo?.look === id && (role === 'colorAlt' ? l.combo.role === 'colorAlt' : l.combo.role !== 'colorAlt')), rated = worn.filter(l => l.fb), good = rated.filter(l => l.fb.rating === 'good').length;
+  const want = r => role === 'colorAlt' ? r === 'colorAlt' : r !== 'colorAlt';   // v2.66 입은 횟수는 지금 기록 기준, 평가는 평가 당시 맥락(ctx) 기준 (ctx 없으면 지금 기록)
+  const worn = state.logs.filter(l => l.combo?.look === id && want(l.combo.role)), rated = state.logs.filter(l => l.fb && (l.fb.ctx ? l.fb.ctx.look : l.combo?.look) === id && want(l.fb.ctx ? l.fb.ctx.role : l.combo?.role)), good = rated.filter(l => l.fb.rating === 'good').length;
   return { n: worn.length, rated: rated.length, good, bad: rated.length - good, likes: role === 'colorAlt' ? 0 : likesAll().filter(l => l.look === id).length };
 }
 function c2Html(r, c0) {   // 사진 상세: 세 가지를 따로 한 줄씩
@@ -2839,8 +2840,7 @@ function openLiked(id, c) {
   };
   if ($('altWear')) $('altWear').onclick = async () => {   // v2.65 실제로 입을 때만 role=colorAlt로 기록
     const a = altFor(r); if (!a.c) return;
-    if (state.logs.some(l => l.date === todayStr(state.day)) && !confirm((state.day ? '내일' : '오늘') + ' 입은 옷을 이 코디로 바꿀까요? 예전 코디에 남긴 피드백은 새 코디로 옮기지 않아요')) return;
-    await wear(a.c, { freshFb: true }); d.classList.remove('on'); toast('색 바꿔 입은 코디로 기록했어요'); };   // 다른 코디 피드백이 색 바꿔 입기 만족도에 섞이지 않게
+    if (await wear(a.c)) { d.classList.remove('on'); toast('색 바꿔 입은 코디로 기록했어요'); } };   // v2.66 교체·보관 규칙은 wear()에서 공통으로
   d.onclick = e => { if (e.target === d || e.target.id === 'lkClose') d.classList.remove('on'); };   // v2.43 링크·버튼 눌러도 안 닫히게
   if ($('findAI')) $('findAI').onclick = e => findByAI(r, e.target);
   d.classList.add('on');
@@ -4892,8 +4892,11 @@ async function saveFb() {
   if (fbMode === 'pick') return savePickFb();
   if (fbMode === 'refresh') return saveRefreshFb();
   if (fbDraft.rating === 'bad' && !fbDraft.reasons.length) { toast('이유를 하나 이상 골라 주세요'); return; }
-  const prevNote = fbLog.fb?.note || '';
+  const prevNote = fbLog.fb?.note || '', prevFb = fbLog.fb;
   fbLog.fb = { rating: fbDraft.rating, reasons: fbDraft.rating === 'bad' ? fbDraft.reasons : [], culprits: fbDraft.rating === 'bad' ? fbDraft.culprits : [], note: $('fbNote').value.trim(), at: Date.now() };
+  /* v2.66 평가 맥락: 새로 생기는 평가에만 저장, 고칠 땐 그대로 이어받음. ctx 없는 예전 평가는 고쳐도 만들지 않음 */
+  if (prevFb?.ctx) fbLog.fb.ctx = prevFb.ctx;
+  else if (!prevFb) fbLog.fb.ctx = { look: fbLog.combo?.look || null, role: fbLog.combo?.role || null, idsKey: idsKey(fbLog.ids), at: fbLog.fb.at };
   await dbPut('logs', fbLog); state.logs = await dbAll('logs');
   // v2.27 평가 메모 → 고른 옷의 코멘트 (같은 날 같은 메모는 한 번만)
   if (fbLog.fb.note && fbLog.fb.culprits.length && fbLog.fb.note !== prevNote) {
@@ -4929,13 +4932,40 @@ function renderLearn() {
 }
 
 // 착용 기록 저장: 날짜별 1개 (다시 누르면 덮어씀)
-async function wear(c0, opt) {   // v2.65 opt.freshFb: 다른 코디로 바꿀 때 예전 피드백을 안 옮김 (색 바꿔 입기에서만 씀, 기본 동작은 그대로)
+/* v2.66 D3-0 착용 기록 교체 시 평가 오염 막기 (GPT·사용자 12-15 승인)
+   · 같은 코디(옷 id 집합 같음, 순서·중복 무시): 평가·평가 맥락·보관 이력·wornAt 유지. look/role만 바뀌면 예전 기록을 'sameOutfitMeta'로 보관
+   · 다른 코디: 예전 기록 전체를 깊은 복사해 prev에 'replace'로 보관, 새 코디는 평가 없이 시작. 예전 코디에 평가가 있을 때만 확인, 취소면 아무것도 안 바꿈
+   · prev는 최대 5개 (평가 없는 오래된 것부터, 방금 보관한 건 지키기). computeLearn·lookSat·리포트는 맨 위 기록만 읽음 */
+const idsKey = ids => [...new Set((ids || []).filter(Boolean))].sort().join('|');
+const deepCopy = o => JSON.parse(JSON.stringify(o));
+const PREV_MAX = 5;
+function snapLog(l, by) { const s = deepCopy(l); delete s.prev; s.archivedAt = Date.now(); s.archivedBy = by; return s; }
+function trimPrev(list) { const a = [...list]; while (a.length > PREV_MAX) { const k = a.slice(0, -1).findIndex(x => !x.fb); a.splice(k >= 0 ? k : 0, 1); } return a; }
+async function restorePrev(date, k) {   // 화면 없음. 보관 메타만 빼고 원래 기록 그대로 복원, 복구 직전 기록은 'restore'로 보관
+  const cur = state.logs.find(l => l.date === date); if (!cur?.prev?.[k]) return false;
+  const back = deepCopy(cur.prev[k]); delete back.archivedAt; delete back.archivedBy; delete back.prev;
+  const prev = trimPrev([...cur.prev.filter((_, j) => j !== k), snapLog(cur, 'restore')]);
+  await dbPut('logs', prev.length ? { ...back, prev } : back); state.logs = await dbAll('logs'); return true;
+}
+async function wear(c0) {
   const c = normTeeC(c0);   // v2.60 C5 앞으로 저장할 때는 니트 안 기본색 티를 속티로
   const date = todayStr(state.day);
   const ids = [c.o, c.mid, c.t, c.in, c.u, c.tie, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => i.id);
   const wd = dayWeather();
-  const old = state.logs.find(l => l.date === date);
-  await dbPut('logs', { ...(old && old.fb && !opt?.freshFb ? { fb: old.fb } : {}), date, ids, combo: obIds(c), why: whyFor(c), temp: wd ? wd.min + '~' + wd.max + '℃' : '', feel: wd ? wd.feel : null, sit: state.sit || '' });
+  const old = state.logs.find(l => l.date === date), now = Date.now(), combo = obIds(c);
+  const base = { date, ids, combo, why: whyFor(c), temp: wd ? wd.min + '~' + wd.max + '℃' : '', feel: wd ? wd.feel : null, sit: state.sit || '' };
+  let rec;
+  if (!old) rec = { ...base, wornAt: now };
+  else if (idsKey(old.ids) === idsKey(ids)) {   // 같은 코디
+    const sameMeta = (old.combo?.look || null) === (combo.look || null) && (old.combo?.role || null) === (combo.role || null);
+    rec = { ...deepCopy(old), ...base, updatedAt: now };
+    if (!sameMeta) rec.prev = trimPrev([...(old.prev || []), snapLog(old, 'sameOutfitMeta')]);
+  } else {   // 다른 코디로 교체
+    if (old.fb && !confirm((state.day ? '내일' : '오늘') + ' 기록을 이 코디로 바꿀까요? 예전 코디와 평가는 따로 보관돼요')) return false;
+    rec = { ...base, wornAt: now, prev: trimPrev([...(old.prev || []), snapLog(old, 'replace')]) };
+  }
+  if (rec.prev && !rec.prev.length) delete rec.prev;
+  await dbPut('logs', rec);
   state.showAlt = false;   // 정했으면 그 착장만
   for (const it of state.items) {
     if (ids.includes(it.id) && (!it.lastWorn || it.lastWorn <= date)) { it.lastWorn = date; await dbPut('items', it); }
@@ -4943,6 +4973,7 @@ async function wear(c0, opt) {   // v2.65 opt.freshFb: 다른 코디로 바꿀 �
   state.logs = await dbAll('logs');
   toast(state.day ? '내일 코디로 기록했어요' : '오늘 입은 옷으로 기록했어요');
   renderAll();
+  return true;
 }
 
 /* =========================================================
@@ -6332,7 +6363,8 @@ async function importUpdate(d) {
     const M = Object.fromEntries(Object.entries(d.remap).filter(([a, b]) => a && b && a !== b && state.items.some(i => i.id === b) && !state.items.some(i => i.id === a)));
     const sw = v => Array.isArray(v) ? v.map(sw) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sw(x)])) : typeof v === 'string' && M[v] ? (nr++, M[v]) : v;
     if (Object.keys(M).length) {
-      for (const l of state.logs) { const n0 = nr, nl = sw(l); if (nr > n0) await dbPut('logs', nl); }
+      const fixKey = fb => { if (!fb?.ctx?.idsKey) return; const k = idsKey(fb.ctx.idsKey.split('|').map(x => M[x] || x)); if (k !== fb.ctx.idsKey) { fb.ctx.idsKey = k; nr++; } };   // v2.66 평가 당시 옷 목록 키도 (look·role·at은 그대로)
+      for (const l of state.logs) { const n0 = nr, nl = sw(l); fixKey(nl.fb); for (const p of nl.prev || []) fixKey(p.fb); if (nr > n0) await dbPut('logs', nl); }
       state.logs = await dbAll('logs');
       for (const o of await dbAll('outfits')) { const n0 = nr, no = sw(o); if (nr > n0) await dbPut('outfits', no); }
       state.outfits = await dbAll('outfits');
