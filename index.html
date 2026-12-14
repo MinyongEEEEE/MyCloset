@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.57</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.58</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2824,6 +2824,7 @@ function recreate(r, x, botC, shoeOpts) {
 function seenToday() { const d = todayStr(state.day), s0 = ls.get('seen', null); return s0 && s0.d === d ? s0 : { d, ids: {}, looks: [] }; }
 function noteSkip(combos, fb) {
   if (!combos?.length) return;
+  markLookSkip(combos);   // v2.58
   const sn = seenToday();
   for (const c of combos) { for (const it of [c.t, c.in, c.mid, c.b, c.s]) if (it) sn.ids[it.id] = (sn.ids[it.id] || 0) + 1; if (c.look && !sn.looks.includes(c.look.id)) sn.looks.push(c.look.id); }
   ls.set('seen', sn);
@@ -2839,6 +2840,32 @@ function skipPenalty() {
     for (const r of e.picks || []) for (const k of ['t', 'in', 'mid', 'b', 's']) { const id = r[k]; if (id && !(lastWorn[id] >= e.date)) cnt[id] = (cnt[id] || 0) + 1; } }
   const pen = {}; for (const [id, n] of Object.entries(cnt)) if (n >= 3) pen[id] = Math.min(1.5, .35 * (n - 2));
   return pen;
+}
+/* v2.58 C1 추구미 사진 쿨다운 (GPT 지시 + 사용자 결정 12-14)
+   - 노출: 1안은 화면에 뜨면, 2안·3안은 탭해서 열어봤을 때. 생성·점수 계산만으론 안 셈. 하루 한 번만 셈
+   - 쉬는 기간: 그냥 본 사진 7일, 명시적으로 넘긴 사진 3일. 사진이 모자라면 본 사진만 3일로 완화, 그래도 없으면 사진 없이 일반 코디
+   - 내 좋았던 착장·코디북(mine-)은 대상 아님. 옷 점수·학습은 안 건드리고 사진 고르는 단계에서만 작동
+   lookUse = { 사진id: { seen: 'YYYY-MM-DD', n: 본 날 수, skip: 'YYYY-MM-DD', ns: 넘긴 횟수 } } */
+const LOOK_SEEN_DAYS = 7, LOOK_SKIP_DAYS = 3, LOOK_RELAX_DAYS = 3;
+const lookUseAll = () => { const u = ls.get('lookUse', {}); return u && typeof u === 'object' && !Array.isArray(u) ? u : {}; };
+function lookUseSet(u) { const lim = todayStr(-60); for (const [k, v] of Object.entries(u)) if (!v || ((v.seen || '') < lim && (v.skip || '') < lim)) delete u[k]; ls.set('lookUse', u); }
+const lookTracked = id => !!id && typeof id === 'string' && !id.startsWith('mine-');
+function lookRest(id, day, relax) {   // true면 오늘은 쉬는 사진
+  if (!lookTracked(id)) return false; const u = lookUseAll()[id]; if (!u) return false;
+  const ago = d => d ? Math.round((new Date(day) - new Date(d)) / 864e5) : Infinity;
+  if (u.skip && (!u.seen || u.skip >= u.seen)) return ago(u.skip) < LOOK_SKIP_DAYS;   // 마지막이 넘김이면 3일
+  return ago(u.seen) < (relax ? LOOK_RELAX_DAYS : LOOK_SEEN_DAYS);
+}
+function markLookShown() {   // 지금 화면에 보이는 안의 사진을 '본 사진'으로
+  if (!$('p-today')?.classList.contains('on') || document.visibilityState === 'hidden') return;
+  const c = state.combos?.[state.pick % (state.combos.length || 1)], id = c?.look?.id; if (!lookTracked(id)) return;
+  const u = lookUseAll(), d = todayStr(0), e = u[id] || (u[id] = { n: 0, ns: 0 });
+  if (e.seen === d) return; e.seen = d; e.n = (e.n || 0) + 1; lookUseSet(u);
+}
+function markLookSkip(combos) {   // 오늘 본 사진만 '넘긴 사진'으로 (못 본 2안·3안은 안 셈)
+  const u = lookUseAll(), d = todayStr(0); let k = 0;
+  for (const c of combos || []) { const id = c?.look?.id; if (!lookTracked(id) || u[id]?.seen !== d) continue; u[id].skip = d; u[id].ns = (u[id].ns || 0) + 1; k++; }
+  if (k) lookUseSet(u);
 }
 function lookCool() {   // 어제·그제 나온 사진, 2주 동안 두 번 넘긴 사진은 쉬기
   const out = {}, plans = ls.get('plans', {}), from = todayStr(state.day - 14);
@@ -3237,10 +3264,15 @@ function buildCombos(avoid = [], A0 = null) {
     /* v2.56 3안 역할 (딥리서치 8장, 사용자 12-14 "바로 바꿔도 됨"): 1안 내 최선 + 2안 따라하기(사진과 닮음 0.75 이상) + 3안 응용(0.6~0.75 또는 추구미 문법)
        따라하기가 둘 다 확실하고(0.75 이상) 점수도 1안과 2점 안쪽이면 2안 모두 따라하기도 OK. 맞는 사진이 없으면 억지로 넣지 않고 기존 방식으로 채움 */
     const best0 = picks[0], clash = (p, c) => diffKey(p) === diffKey(c) || p.b === c.b || (c.in && p.in === c.in);
-    const okR = recs.filter(c => c.score <= lim), pool2 = okR.length ? okR : recs.filter(c => c.score <= lim + 5).slice(0, 1);
+    // v2.58 C1: 쉬는 사진 빼기. 순서 = 7일 기준 한도 안 → 3일 완화 한도 안 → 7일 기준 +5 → 3일 +5 → 사진 없이
+    const dayS = todayStr(state.day), fresh1 = recs.filter(c => !lookRest(c.look.id, dayS, false)), fresh2 = recs.filter(c => !lookRest(c.look.id, dayS, true));
+    const inL = a => a.filter(c => c.score <= lim), over = a => a.filter(c => c.score <= lim + 5).slice(0, 1);
+    const steps = [[1, inL(fresh1)], [2, inL(fresh2)], [3, over(fresh1)], [4, over(fresh2)]], hit = steps.find(([, a]) => a.length);
+    const pool2 = hit ? hit[1] : [];
+    state.lookRestInfo = { all: recs.length, rest7: recs.length - fresh1.length, rest3: recs.length - fresh2.length, step: hit ? hit[0] : 0, usable: inL(fresh1).length };
     const rp = [];
     const R = pool2.find(c => c.lsim >= .75 && (!best0 || !clash(best0, c))); if (R) { R.role = 'recreate'; rp.push(R); }
-    const T = pool2.find(c => !rp.includes(c) && (!best0 || !clash(best0, c)) && rp.every(p => !clash(p, c)) && (c.lsim < .75 || c.score <= (best0?.score ?? c.score) + 2));
+    const T = pool2.find(c => !rp.includes(c) && rp.every(p => p.look.id !== c.look.id) && (!best0 || !clash(best0, c)) && rp.every(p => !clash(p, c)) && (c.lsim < .75 || c.score <= (best0?.score ?? c.score) + 2));
     if (T) { T.role = T.lsim >= .75 ? 'recreate' : 'translate'; rp.push(T); }
     if (rp.length) {
       const reg = picks.filter(p => rp.every(q => diffKey(q) !== diffKey(p) && !(p.in && q.in === p.in)));
@@ -4198,6 +4230,7 @@ function renderOutfit() {
     '<button class="btn dark" id="wearBtn" style="flex:1.4">' + (worn ? '이걸로 바꾸기' : '이걸로 입기') + '</button></div>' +
     '';
   $('optSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.pick = +b.dataset.k; state.selItem = null; state.undo = null; renderOutfit(); };
+  markLookShown();   // v2.58 지금 보이는 안 (1안은 열자마자, 2·3안은 탭했을 때)
   if ($('backWorn')) $('backWorn').onclick = () => { state.showAlt = false; renderOutfit(); };
   if ($('anchorOff')) $('anchorOff').onclick = stopAnchor;
   if ($('pickSelf')) $('pickSelf').onclick = () => openBuilder(null, 'self');
@@ -4649,7 +4682,7 @@ function replacePick(k) {
   const old = state.combos[k], others = state.combos.filter((_, j) => j !== k);
   const key = c => [c.t.id, c.b.id, c.o?.id || ''].join('|'), taken = new Set([...others, old].map(key));
   const A = anchorArg();
-  const cands = buildCombos([old.t.id, old.b.id, ...others.map(c => c.t.id)], A || null).filter(c => !taken.has(key(c)) && !others.some(o => o.t.id === c.t.id && o.b.id === c.b.id));
+  const cands = buildCombos([old.t.id, old.b.id, ...others.map(c => c.t.id)], A || null).filter(c => !taken.has(key(c)) && !others.some(o => o.t.id === c.t.id && o.b.id === c.b.id) && !(c.look && others.some(o => o.look?.id === c.look.id)));   // v2.58 같은 사진 두 안 X
   const nc = cands.find(c => !others.some(o => o.o && c.o && o.o.id === c.o.id)) || cands[0];
   if (!nc) return false;
   if (A) (Array.isArray(A) ? A : [A]).forEach(a => pinExtra(nc, a));
@@ -4659,6 +4692,7 @@ function replacePick(k) {
 async function savePickFb() {
   if (!fbDraft.reasons.length) { toast('이유를 하나 이상 골라 주세요'); return; }
   const { k, c } = fbPick, date = todayStr(state.day), note = $('fbNote').value.trim();
+  markLookSkip([c]);   // v2.58 이 안의 사진도 넘긴 걸로
   const sk = skipsAll();
   sk.push({ date, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', u: c.u?.id || '', b: c.b.id, s: c.s?.id || '', reasons: fbDraft.reasons, culprits: fbDraft.culprits, note, feel: dayWeather()?.feel ?? null });
   ls.set('skips', sk.slice(-150));
@@ -4725,6 +4759,7 @@ function renderLearn() {
   if (bad.length) rows.push('덜 추천하는 아이템: ' + bad.map(id => by[id].color + ' ' + by[id].sub).join(', '));
   if (L.badItemSit.size) rows.push('자리별로 빼는 옷 ' + L.badItemSit.size + '건');
   if (L.goodPairs.size) rows.push('더 자주 추천하는 좋았던 상하의 짝 ' + L.goodPairs.size + '개');
+  { const d = todayStr(state.day), ids = Object.keys(lookUseAll()), r7 = ids.filter(id => lookRest(id, d, false)).length; if (r7) rows.push('쉬는 추구미 사진 ' + r7 + '장 (본 사진 7일, 넘긴 사진 3일)'); }   // v2.58
   if (L.nCmp && L.prefW) { const ax = CMP_AX.map(([, n], i) => [n, L.prefW[i]]).filter(z => Math.abs(z[1]) >= .3).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3);
     rows.push('둘 중 하나 ' + L.nCmp + '번 고름' + (ax.length ? ': ' + ax.map(([n, v]) => n + (v > 0 ? ' 더' : ' 덜')).join(', ') : ' (아직 뚜렷한 쪽은 없어요)')); }   // v2.56
   $('learnBox').innerHTML = rows.length ? '<ul style="margin:0;padding-left:18px">' + rows.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>' : '<span class="muted">아직 피드백이 없어요. 입은 뒤 "어땠어요?"에 답해 주세요.</span>';
@@ -6046,7 +6081,7 @@ async function delSamples() {
    ========================================================= */
 async function exportData() {
   const inspo = await dbAll('inspo');
-  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []) })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll() })], { type: 'application/json' });
   const a = document.createElement('a');
   ls.set('lastBackup', Date.now()); setTimeout(renderBackupBanner, 100);
   a.href = URL.createObjectURL(blob); a.download = 'closet-backup-' + todayStr() + '.json';
@@ -6073,7 +6108,7 @@ async function exportLite() {
       if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
       return o;
     };
-    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []) });
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll() });
     const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
     const mb = (blob.size / 1048576).toFixed(1);
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
@@ -6160,6 +6195,7 @@ async function importData(file) {
     if (Array.isArray(data.skips)) ls.set('skips', data.skips.slice(-150));   // v2.35
     if (Array.isArray(data.skipLog)) ls.set('skipLog', data.skipLog.slice(-120));   // v2.40
     if (Array.isArray(data.cmpLog)) ls.set('cmpLog', data.cmpLog.slice(-300));   // v2.56
+    if (data.lookUse && typeof data.lookUse === 'object' && !Array.isArray(data.lookUse)) lookUseSet({ ...data.lookUse });   // v2.58
     for (const o of data.outfits || []) if (o && o.id) await dbPut('outfits', o);
     state.outfits = await dbAll('outfits');
     state.items = await dbAll('items'); state.logs = await dbAll('logs');
@@ -6318,6 +6354,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === b.dataset.page));
   window.scrollTo(0, 0);
+  if (b.dataset.page === 'p-today') markLookShown();   // v2.58
 });
 // 오늘/내일
 $('daySeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.day = +b.dataset.day; state.showAlt = false; $('daySeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); recompute(); };
