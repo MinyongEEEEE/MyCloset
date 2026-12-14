@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.60</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.61</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1878,14 +1878,23 @@ function rolesOf(ids) {
   const tops = its.filter(i => i.cat === 'top');
   return { t: tops[0] || null, in: tops[1] || null, b: one('bottom'), o: one('outer') };
 }
+/* v2.61 학습은 착장 역할 정보(combo)를 먼저 씀. combo가 없거나 그 안의 상의·바지가 옷장에서 지워졌으면 예전처럼 id 순서(rolesOf)로
+   (GPT 지시 + 사용자 12-14). 점수·가중치·규칙은 그대로, 어떤 옷을 상의·바지·겉옷으로 읽는지만 바뀜 */
+function logRoles(l, by) {
+  const c = l.combo;
+  if (c && by[c.t] && by[c.b]) return { t: by[c.t], b: by[c.b], o: by[c.o] || null, in: by[c.in] || null, s: by[c.s] || null, src: 'combo' };
+  const r = rolesOf(l.ids), s = (l.ids || []).map(id => by[id]).find(i => i?.cat === 'shoes') || null;
+  return { ...r, s, src: 'ids' };
+}
 function computeLearn() {
   const L = { badCombos: new Set(), badPairs: new Set(), goodPairs: new Set(), badColors: new Set(), badFits: new Set(), badItemSit: new Set(), itemBad: {}, bias: 0, hot: 0, cold: 0, nBad: 0, nGood: 0, softPairs: new Set(), softColors: new Set(), softFits: new Set(), softLayer: new Set(), nSkip: 0, comboN: {}, pairN: {}, fabN: {}, shoeN: {} };
   /* v2.56 과적합 줄이기 (딥리서치 9장): 한 번 별로 = 그 조합·짝만 약하게, 같은 게 두 번이면 그때 빼기.
      색 이름 짝·핏 짝은 서로 다른 옷 짝 2개 이상에서 같은 이유가 나와야 규칙으로 (카키 더플 + 데님 셔츠 한 번 → 카키 × 블루 전체 금지 X) */
   const bumpN = (k, key, w) => { L[k][key] = (L[k][key] || 0) + w; }, colS = {}, fitS = {}, addSet = (m, k, v) => (m[k] || (m[k] = new Set())).add(v);
   const recent = state.logs.filter(l => l.fb).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60);
+  const byL = Object.fromEntries(state.items.map(i => [i.id, i]));
   for (const l of recent) {
-    const { t, b, o } = rolesOf(l.ids);
+    const { t, b, o, s: sL } = logRoles(l, byL);   // v2.61
     if (l.fb.rating === 'good') { L.nGood++; if (t && b) L.goodPairs.add(t.id + '|' + b.id); continue; }
     L.nBad++;
     const r = l.fb.reasons || [];
@@ -1895,7 +1904,7 @@ function computeLearn() {
       if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
       if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
       if (r.includes('fabric')) { bumpN('fabN', t.id + '|' + b.id, 1); if (o) bumpN('fabN', o.id + '|' + t.id, 1); }
-      const s0 = l.ids.find(id => state.items.find(i => i.id === id)?.cat === 'shoes'); if (r.includes('shoes') && s0) bumpN('shoeN', s0 + '|' + b.id, 1);
+      const s0 = sL?.id; if (r.includes('shoes') && s0) bumpN('shoeN', s0 + '|' + b.id, 1);   // v2.61
     }
     if (r.includes('hot')) L.hot++;
     if (r.includes('cold')) L.cold++;
