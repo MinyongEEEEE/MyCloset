@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.63</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.64</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2723,7 +2723,7 @@ function planHtml(r) {
     (anc.length ? '<button class="btn dark" id="planRun">' + dayW + '은 이 사진대로 코디하기 (' + esc(anc.map(shortName).join(', ')) + ' 고정)</button>' : '<div class="small muted">겉옷이나 상의가 내 옷장에 아직 없어서 이 사진대로 입기는 어려워요. 위 링크에서 찾아보세요</div>');
 }
 /* v2.44 내가 좋았던 착장, 코디북에 저장한 코디도 '내 룩'으로 (사용자가 고른 것: "2. 좋았던 착장도 내 룩으로")
-   추구미 사진처럼 재현 후보에 들어가되, 똑같이 반복하진 않게 상의·이너·바지 중 하나는 다른 옷으로 (같은 색·종류) 바꿈 */
+   추구미 사진처럼 재현 후보에 들어감. v2.64부터 원래 옷 그대로도 OK (날씨·규칙이 안 맞는 조각만 같은 색·종류로 바꿈) */
 let myLooksMemo = null;
 function myLooks() {
   const key = state.items.length + '|' + state.logs.length + '|' + (state.outfits || []).length + '|' + state.logs.filter(l => l.fb).length;
@@ -2857,7 +2857,7 @@ function recreate(r, x, botC, shoeOpts) {
   if (!tp.length || tp.length > 3) return null;
   const head = tp.find(p => LK_OUTER.includes(p.kind)) || tp[0];
   const pool = [...x.outers, ...x.tops];
-  const rank = i => (x.seen?.[i.id] || 0) * 1.5 + (x.recent?.[i.id] || 0) + (x.skipPen?.[i.id] || 0) + (r.orig?.has(i.id) ? 2.5 : 0) + Math.random() * .8;   // v2.44 내 룩은 원래 옷을 뒤로
+  const rank = i => (x.seen?.[i.id] || 0) * 1.5 + (x.recent?.[i.id] || 0) + (x.skipPen?.[i.id] || 0) + (r.orig?.has(i.id) ? -2.5 : 0) + Math.random() * .8;   // v2.44 · v2.64 C2-b-1 내 룩은 원래 옷 먼저 (사용자 12-14, 예전엔 뒤로 밀었음)
   const candFor = (p, n, from = pool) => { const m = from.filter(i => (lkKinds(i).includes(p.kind) || (p.kind === 'pants' && i.cat === 'bottom')) && (LK_LOW[p.kind] || !LK_PAT.test(p.txt) || isPatterned(i)));
     const c1 = p.col ? m.filter(i => lkCol(p.col, i.color) || (i.cat === 'bottom' && bottomKeys(i).some(q => lkCol(p.col, q)))) : [];
     const arr = c1.length || (p.col && !LK_LOW[p.kind]) ? c1 : m;   // 위쪽 조각은 색이 정해져 있으면 그 색만
@@ -2868,7 +2868,7 @@ function recreate(r, x, botC, shoeOpts) {
   const heavy = x.outerRule ? x.outers.filter(o => OVER_SUBS.includes(o.sub)).map(o => [o, itemPenalty(o, x.outerRule.range) + rank(o)]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(z => z[0]) : [];
   const sets = [[]]; for (const l of lists) { const nx = []; for (const st of sets) for (const i of l) if (!st.includes(i)) nx.push([...st, i]); sets.splice(0, sets.length, ...nx); }
   let best = null;
-  const tryOne = (t, inn, b, o, mid, sh) => { if (r.mine && [t, inn, b].filter(Boolean).every(i => r.orig.has(i.id))) return null;   // v2.44 좋았던 착장을 그대로 반복하진 않게
+  const tryOne = (t, inn, b, o, mid, sh) => {   // v2.64 C2-b-1 좋았던 착장은 그대로 다시 입어도 됨 (GPT·사용자 12-14). 너무 자주는 기존 최근 착용 감점이 막음
     const c = comboScore(x, t, inn, b, o, sh, mid); if (!c) return null;
     const m = lookMatch(c, r); if (!m || m.v < .6) return null; c.look = r; c.lsim = m.v; c.lkey = c.score - 8 * m.v; return c; };
   for (const st of sets.slice(0, 12)) {
@@ -4027,7 +4027,7 @@ function reasons(c) {
   { const cl = colorLine(c.cm || colorMatch(c)); if (cl) out.push(cl); }   // v2.46 실제 색
   { const tr = c.trend || trendScore(c); if (tr.hits.length) out.push('2026 트렌드랑도 맞아요: ' + tr.hits.join(', ')); }   // v2.52
   out.push(...wearTips(c));   // v2.45 입는 법
-  if (c.look?.mine) out.push(c.look.note + '을 다른 옷으로 바꿔 입었어요');   // v2.44
+  if (c.look?.mine) out.push(c.look.note + ([c.t, c.in, c.b].some(i => i && !c.look.orig.has(i.id)) ? '을 다른 옷으로 바꿔 입었어요' : '을 그대로 다시 입어요'));   // v2.44 · v2.64
   else if (c.look && state.useInspo) out.push('추구미 사진 "' + brief(c.look.note) + '"을 내 옷장으로 ' + (roleShown(c) === 'translate' ? '응용했어요' : '따라 했어요') + (fidOf(c) ? ' (' + fidWord(fidOf(c)) + ')' : ''));   // v2.40 · v2.56 · v2.63 이름표는 새 충실도
   const S = outfitSet(c);
   if (S) out.push('저장한 색 세트 "' + S.name + '"(' + S.desc + ') 구성을 그대로 맞췄어요');
@@ -4288,7 +4288,7 @@ function renderOutfit() {
         (sel === c.u || sel === c.tie ? '' : '<button class="btn" data-a="pin">이걸로 3세트</button>') + '<button class="btn" data-a="excl">' + dayW + '은 안 입기</button></div></div>'; })() +
     (() => { const lm = c.look && (state.useInspo || c.look.mine) ? lookMatch(c, c.look) : null; if (!lm) return '';   // v2.40 어느 사진을 따라 했는지
       if (c.look.mine) { const ch = [c.t, c.in, c.b].filter(i => i && !c.look.orig.has(i.id));   // v2.44 좋았던 착장 변형
-        return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt="" style="object-fit:contain;background:#f7f6f3"><span>' + esc(c.look.note) + '을 바꿔 입었어요<small>' + esc(ch.map(shortName).join(', ')) + (ch.length ? '만 다른 옷이에요' : '') + ' · 눌러서 비교</small></span></button>'; }
+        return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt="" style="object-fit:contain;background:#f7f6f3"><span>' + esc(c.look.note) + (ch.length ? '을 바꿔 입었어요<small>' + esc(ch.map(shortName).join(', ')) + '만 다른 옷이에요' : '을 그대로 다시 입어요<small>좋았던 그날 옷 그대로예요') + ' · 눌러서 비교</small></span></button>'; }   // v2.64
       return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt=""><span>' + (c.look.liked ? '♥ ' : '') + (roleShown(c) === 'translate' ? '이 추구미 사진 느낌을 내 옷으로 응용했어요<small>' : '이 추구미 사진을 내 옷으로 따라 했어요<small>') + (state.day ? '내일' : '오늘') + ' 입을 수 있어요 · ' + (fidOf(c) ? fidWord(fidOf(c)) : lm.cTop >= lm.tops ? '겉옷부터 색까지 같아요' : '겉옷이랑 겹치는 방식이 같아요') + ' · 눌러서 비교</small></span></button>'; })() +   // v2.63 C2-a 한 줄
     (() => { if (c.look) return ''; const m = state.useInspo ? likedMatch(c) : { v: 0 }; if (!m.ref) return '';   // v2.37 어느 ♥ 사진을 닮았는지
       return '<button class="lkrow" id="lkRow" data-id="' + esc(m.ref.id) + '"><img src="' + m.ref.photo + '" alt=""><span>♥ 탐나요 사진이랑 닮았어요<small>' + (m.cTop >= m.tops ? '겉옷이랑 색까지 비슷해요' : '겉옷이랑 입는 방식이 비슷해요') + '</small></span></button>'; })() +
