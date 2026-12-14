@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.59</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.60</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2679,10 +2679,10 @@ function myLooks() {
     out.push({ id: 'mine-' + id, photo: pic(g.t), note: label, sub, mine: true, orig: new Set(its.map(([, i]) => i.id)), its: its.map(([, i]) => i), parts });
   };
   for (const l of state.logs.filter(l => l.fb?.rating === 'good').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20)) {
-    let r = l.combo; if (!r) { const ro = rolesOf(l.ids), s = l.ids.map(id => by[id]).find(i => i?.cat === 'shoes'); r = { o: ro.o?.id, t: ro.t?.id, in: ro.in?.id, b: ro.b?.id, s: s?.id }; }
+    let r = l.combo ? normTeeIds(l.combo) : null; if (!r) { const ro = rolesOf(l.ids), s = l.ids.map(id => by[id]).find(i => i?.cat === 'shoes'); r = { o: ro.o?.id, t: ro.t?.id, in: ro.in?.id, b: ro.b?.id, s: s?.id }; }   // v2.60 C5
     const d = new Date(l.date); add(l.date, r, (d.getMonth() + 1) + '/' + d.getDate() + '에 좋았던 착장', '좋았어요');
   }
-  for (const o of state.outfits || []) add(o.id, o, '코디북 "' + (o.name || '내 코디') + '"', '코디북');
+  for (const o of state.outfits || []) add(o.id, normTeeIds(o), '코디북 "' + (o.name || '내 코디') + '"', '코디북');   // v2.60 C5
   myLooksMemo = { key, list: out };
   return out;
 }
@@ -4319,7 +4319,18 @@ function renderWorn(lg) {
    - 코디는 옷 id만 저장 (사진은 옷장에 있는 걸 그대로 씀)
    ========================================================= */
 const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null, role: c.role || null, lsim: c.lsim ? +c.lsim.toFixed(2) : null });
-function obCombo(r) {
+/* v2.60 C5 니트 안 기본색 티 = 속티(u) (사용자 12-14: 읽을 때만 바꾸고 저장 데이터는 그대로, 앞으로 저장할 때는 속티로)
+   조건: 상의가 얇은·두꺼운 니트 + 이너가 티(isTee) + 레이어 규칙상 이너로 안 되는 경우(= 기본색 티) + 속티 칸이 비어 있음
+   셔츠·폴로·터틀넥·색 티(보이게 입는 이너)와 역할 정보가 없는 예전 기록(12/3 등)은 그대로 */
+const teeAsUnder = (t, inn, u) => !!t && !!inn && !u && KNIT_TOPS.includes(t.sub) && isTee(inn) && !layerAllowed(t, inn);
+function normTeeIds(r) {
+  if (!r || !r.t || !r.in) return r;
+  const t = state.items.find(i => i.id === r.t), inn = state.items.find(i => i.id === r.in), u = r.u ? state.items.find(i => i.id === r.u) : null;
+  return teeAsUnder(t, inn, u) ? { ...r, u: r.in, in: '' } : r;
+}
+const normTeeC = c => c && teeAsUnder(c.t, c.in, c.u) ? { ...c, u: c.in, in: null } : c;
+function obCombo(r0) {
+  const r = normTeeIds(r0);   // v2.60 C5
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
   return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null, look: r.look ? lookById(r.look) : null, role: r.role || null, lsim: r.lsim || null };
 }
@@ -4790,7 +4801,8 @@ function renderLearn() {
 }
 
 // 착용 기록 저장: 날짜별 1개 (다시 누르면 덮어씀)
-async function wear(c) {
+async function wear(c0) {
+  const c = normTeeC(c0);   // v2.60 C5 앞으로 저장할 때는 니트 안 기본색 티를 속티로
   const date = todayStr(state.day);
   const ids = [c.o, c.mid, c.t, c.in, c.u, c.tie, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => i.id);
   const wd = dayWeather();
@@ -6744,7 +6756,7 @@ $('obSave').onclick = async () => {
   if ([c.o, c.t, c.b, c.s, c.bag, ...c.acc].filter(Boolean).length < 2) { toast('아이템을 2개 이상 골라 주세요'); return; }
   ob.name = $('obName').value.trim() || '내 코디';
   if (!ob.why?.length) { const ce = ceOf(c); ob.why = ['직접 만든 코디', '색: ' + ce.label, ...ce.notes]; }
-  await dbPut('outfits', ob); state.outfits = await dbAll('outfits');
+  await dbPut('outfits', normTeeIds(ob)); state.outfits = await dbAll('outfits');   // v2.60 C5
   closeBuilder(); toast('코디북에 저장했어요'); renderSaved();
 };
 $('obDel').onclick = async () => { if (!confirm('이 코디를 지울까요?')) return; await dbDel('outfits', ob.id); state.outfits = await dbAll('outfits'); closeBuilder(); toast('지웠어요'); renderSaved(); };
