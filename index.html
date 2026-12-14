@@ -555,7 +555,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.58</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.59</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1946,6 +1946,9 @@ function computeLearn() {
       if (r.includes('hot')) L.hot += 0.3;
       if (r.includes('cold')) L.cold += 0.3;
     } }
+  // v2.59 입기 전 좋아요: 상하의 짝 -0.75, 겉옷+상의 짝 -0.5 (각각 두 번까지 = 입고 좋았어요 -1.5와 같아짐)
+  L.likeTB = {}; L.likeOT = {}; L.nLike = 0;
+  for (const l of likesAll().slice(-200)) { if (!l?.t || !l?.b) continue; L.nLike++; L.likeTB[l.t + '|' + l.b] = (L.likeTB[l.t + '|' + l.b] || 0) + 1; if (l.o) L.likeOT[l.o + '|' + l.t] = (L.likeOT[l.o + '|' + l.t] || 0) + 1; }
   // v2.56 횟수 → 규칙 (화면 표시·예전 코드 호환용 집합)
   for (const [k, n] of Object.entries(L.comboN)) if (n >= 2) L.badCombos.add(k);
   for (const [k, n] of Object.entries(L.pairN)) (n >= 2 ? L.badPairs : L.softPairs).add(k);
@@ -2848,10 +2851,11 @@ function skipPenalty() {
    lookUse = { 사진id: { seen: 'YYYY-MM-DD', n: 본 날 수, skip: 'YYYY-MM-DD', ns: 넘긴 횟수 } } */
 const LOOK_SEEN_DAYS = 7, LOOK_SKIP_DAYS = 3, LOOK_RELAX_DAYS = 3;
 const lookUseAll = () => { const u = ls.get('lookUse', {}); return u && typeof u === 'object' && !Array.isArray(u) ? u : {}; };
-function lookUseSet(u) { const lim = todayStr(-60); for (const [k, v] of Object.entries(u)) if (!v || ((v.seen || '') < lim && (v.skip || '') < lim)) delete u[k]; ls.set('lookUse', u); }
+function lookUseSet(u) { const lim = todayStr(-60); for (const [k, v] of Object.entries(u)) if (!v || ((v.seen || '') < lim && (v.skip || '') < lim && (v.liked || '') < lim)) delete u[k]; ls.set('lookUse', u); }
 const lookTracked = id => !!id && typeof id === 'string' && !id.startsWith('mine-');
 function lookRest(id, day, relax) {   // true면 오늘은 쉬는 사진
   if (!lookTracked(id)) return false; const u = lookUseAll()[id]; if (!u) return false;
+  if (u.liked && (!u.skip || u.liked >= u.skip)) return false;   // v2.59 좋아요 누른 사진은 쉬지 않음 (그 뒤에 넘기면 넘김 규칙)
   const ago = d => d ? Math.round((new Date(day) - new Date(d)) / 864e5) : Infinity;
   if (u.skip && (!u.seen || u.skip >= u.seen)) return ago(u.skip) < LOOK_SKIP_DAYS;   // 마지막이 넘김이면 3일
   return ago(u.seen) < (relax ? LOOK_RELAX_DAYS : LOOK_SEEN_DAYS);
@@ -3090,6 +3094,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (inn) score += itemPenalty(inn, [1, 5]) + layerScore(t, inn);
   score += cN * 3 + Math.min(6, (L.pairN?.[t.id + '|' + b.id] || 0) * 2.5);   // v2.56 한 번 2.5, 두 번 5 (짝 단위)
   if (L.goodPairs.has(t.id + '|' + b.id)) score -= 1.5;
+  if (L.likeTB) score -= Math.min(2, L.likeTB[t.id + '|' + b.id] || 0) * .75 + (o ? Math.min(2, L.likeOT[o.id + '|' + t.id] || 0) * .5 : 0);   // v2.59 입기 전 좋아요
   if (L.badColors.has(pairKey(t.color, b.color))) score += 3;   // 서로 다른 옷 짝 2개 이상에서 색 이유
   if (L.badFits.has(fitN(t) + '|' + fitN(b))) score += 2;
   if (L.fabN) { score += Math.min(2, L.fabN[t.id + '|' + b.id] || 0) * 2 + (o ? Math.min(2, L.fabN[o.id + '|' + t.id] || 0) * 2 : 0); if (s) score += Math.min(2, L.shoeN[s.id + '|' + b.id] || 0) * 2.5; }   // v2.56 소재·신발 이유
@@ -4222,7 +4227,7 @@ function renderOutfit() {
       return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + c.look.photo + '" alt=""><span>' + (c.look.liked ? '♥ ' : '') + (c.role === 'translate' ? '이 추구미 사진 느낌을 내 옷으로 응용했어요<small>' : '이 추구미 사진을 내 옷으로 따라 했어요<small>') + (lm.cTop >= lm.tops ? '겉옷부터 겹치는 방식, 색까지 같아요' : '겉옷이랑 겹치는 방식이 같아요') + ' · 눌러서 비교</small></span></button>'; })() +
     (() => { if (c.look) return ''; const m = state.useInspo ? likedMatch(c) : { v: 0 }; if (!m.ref) return '';   // v2.37 어느 ♥ 사진을 닮았는지
       return '<button class="lkrow" id="lkRow" data-id="' + esc(m.ref.id) + '"><img src="' + m.ref.photo + '" alt=""><span>♥ 탐나요 사진이랑 닮았어요<small>' + (m.cTop >= m.tops ? '겉옷이랑 색까지 비슷해요' : '겉옷이랑 입는 방식이 비슷해요') + '</small></span></button>'; })() +
-    '<div class="minirow"><button class="mini-btn" id="nopeBtn">' + (ck + 1) + '안 별로예요</button></div>' +   // v2.35
+    '<div class="minirow"><button class="mini-btn" id="likeBtn"' + (likedNow(c) ? ' style="border-color:var(--ink);font-weight:600"' : '') + '>' + (likedNow(c) ? '♥ ' + (ck + 1) + '안 좋아요' : (ck + 1) + '안 좋아요') + '</button><button class="mini-btn" id="nopeBtn">' + (ck + 1) + '안 별로예요</button></div>' +   // v2.35 · v2.59 좋아요
     compareBox(state.combos, labs) +
     (() => { const rs = reasons(c); return '<details class="small muted"><summary>날씨·색 근거</summary>' + colorBox(c.ce) + '<ul class="why">' + rs.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul></details>'; })() +
     (exclFor(todayStr(state.day)).length ? '<div class="minirow"><button class="mini-btn" id="exclReset">뺀 옷 ' + exclFor(todayStr(state.day)).length + '벌 다시 넣기</button></div>' : '') +
@@ -4247,6 +4252,7 @@ function renderOutfit() {
   };
   $('wearBtn').onclick = () => wear(c);
   $('nopeBtn').onclick = () => openPickFb(ck);
+  $('likeBtn').onclick = () => toggleLike(c);
   if ($('lkRow')) $('lkRow').onclick = () => openLiked($('lkRow').dataset.id, $('lkRow').dataset.look ? c : null);
   $('itemChips').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.selItem = state.selItem === b.dataset.id ? null : b.dataset.id; renderOutfit(); };
   // 그림에서 옷 누르기: 누끼의 투명한 부분은 건너뛰고 실제로 옷이 있는 그림을 고름
@@ -4665,6 +4671,23 @@ async function saveRefreshFb() {
   }
   await doRefresh(fb);
 }
+/* v2.59 입기 전 '좋아요' (사용자 12-14: 좋은 것도 피드백으로). 입은 '좋았어요'의 절반 무게, 짝 단위
+   ls likes = [{ date, at, o, mid, t, in, b, s, look, feel }]. 같은 날 같은 조합을 다시 누르면 취소
+   좋아요 누른 안의 추구미 사진은 쉬지 않음 (사용자 결정). 나중에 그 사진을 넘기면 넘김 규칙으로 */
+const likeKey = c => [c.o?.id || '', c.mid?.id || '', c.t?.id || '', c.in?.id || '', c.b?.id || ''].join('|');
+const likesAll = () => { const a = ls.get('likes', []); return Array.isArray(a) ? a : []; };
+const likedNow = c => !!c?.t && likesAll().some(l => l.date === todayStr(state.day) && likeKey(l2c(l)) === likeKey(c));
+const l2c = l => ({ o: { id: l.o }, mid: l.mid ? { id: l.mid } : null, t: { id: l.t }, in: l.in ? { id: l.in } : null, b: { id: l.b } });
+function toggleLike(c) {
+  if (!c?.t || !c?.b) return;
+  const d = todayStr(state.day), all = likesAll(), k = likeKey(c), j = all.findIndex(l => l.date === d && likeKey(l2c(l)) === k), lookId = lookTracked(c.look?.id) ? c.look.id : null;
+  const u = lookUseAll();
+  if (j >= 0) { all.splice(j, 1); if (lookId && u[lookId] && !all.some(l => l.look === lookId)) { delete u[lookId].liked; lookUseSet(u); } }
+  else { all.push({ date: d, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', b: c.b.id, s: c.s?.id || '', look: lookId, feel: dayWeather()?.feel ?? null });
+    if (lookId) { const e = u[lookId] || (u[lookId] = { n: 0, ns: 0 }); e.liked = todayStr(0); lookUseSet(u); } }
+  ls.set('likes', all.slice(-200)); computeLearn(); renderOutfit();
+  toast(j >= 0 ? '좋아요를 취소했어요' : '좋아요! 이런 조합을 조금 더 자주 보여드릴게요');
+}
 function openPickFb(k) {
   const c = state.combos[k]; if (!c) return;
   fbSheetMode('pick'); fbLog = null; fbPick = { k, c };
@@ -4759,6 +4782,7 @@ function renderLearn() {
   if (bad.length) rows.push('덜 추천하는 아이템: ' + bad.map(id => by[id].color + ' ' + by[id].sub).join(', '));
   if (L.badItemSit.size) rows.push('자리별로 빼는 옷 ' + L.badItemSit.size + '건');
   if (L.goodPairs.size) rows.push('더 자주 추천하는 좋았던 상하의 짝 ' + L.goodPairs.size + '개');
+  if (L.nLike) rows.push('입기 전에 좋아요 누른 코디 ' + L.nLike + '개 (입고 좋았어요의 절반만큼 반영)');   // v2.59
   { const d = todayStr(state.day), ids = Object.keys(lookUseAll()), r7 = ids.filter(id => lookRest(id, d, false)).length; if (r7) rows.push('쉬는 추구미 사진 ' + r7 + '장 (본 사진 7일, 넘긴 사진 3일)'); }   // v2.58
   if (L.nCmp && L.prefW) { const ax = CMP_AX.map(([, n], i) => [n, L.prefW[i]]).filter(z => Math.abs(z[1]) >= .3).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3);
     rows.push('둘 중 하나 ' + L.nCmp + '번 고름' + (ax.length ? ': ' + ax.map(([n, v]) => n + (v > 0 ? ' 더' : ' 덜')).join(', ') : ' (아직 뚜렷한 쪽은 없어요)')); }   // v2.56
@@ -6081,7 +6105,7 @@ async function delSamples() {
    ========================================================= */
 async function exportData() {
   const inspo = await dbAll('inspo');
-  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll() })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll() })], { type: 'application/json' });
   const a = document.createElement('a');
   ls.set('lastBackup', Date.now()); setTimeout(renderBackupBanner, 100);
   a.href = URL.createObjectURL(blob); a.download = 'closet-backup-' + todayStr() + '.json';
@@ -6108,7 +6132,7 @@ async function exportLite() {
       if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
       return o;
     };
-    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll() });
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), likes: likesAll() });
     const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
     const mb = (blob.size / 1048576).toFixed(1);
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
@@ -6196,6 +6220,7 @@ async function importData(file) {
     if (Array.isArray(data.skipLog)) ls.set('skipLog', data.skipLog.slice(-120));   // v2.40
     if (Array.isArray(data.cmpLog)) ls.set('cmpLog', data.cmpLog.slice(-300));   // v2.56
     if (data.lookUse && typeof data.lookUse === 'object' && !Array.isArray(data.lookUse)) lookUseSet({ ...data.lookUse });   // v2.58
+    if (Array.isArray(data.likes)) ls.set('likes', data.likes.slice(-200));   // v2.59
     for (const o of data.outfits || []) if (o && o.id) await dbPut('outfits', o);
     state.outfits = await dbAll('outfits');
     state.items = await dbAll('items'); state.logs = await dbAll('logs');
