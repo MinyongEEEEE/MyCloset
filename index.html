@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.67</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.68</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1868,7 +1868,7 @@ const FB_REASONS = [['color', '색이 안 어울림'], ['fit', '핏·실루엣�
 const FB_LABEL = Object.fromEntries(FB_REASONS);
 /* v2.35 입기 전 '이 코디 별로예요' (사용자: "추천해준 것 중에 맘에 안 드는 걸 고르면 이유를 물어보고 피드백에 넣고 새 착장"). ls 'skips'에 쌓고 백업에도 넣음
    반영은 입고 별로였던 것보다 약하게(사용자 선택): 그 조합(상의+하의+아우터)은 빼고, 이유별 감점은 절반쯤 */
-const PICK_REASONS = [['color', '색 조합이 별로'], ['fit', '핏·실루엣이 별로'], ['layer', '레이어드가 이상함'], ['hot', '너무 두꺼워 보임'], ['cold', '너무 얇아 보임'], ['mood', '분위기가 내 취향 아님'], ['fabric', '소재·질감이 안 맞음'], ['shoes', '신발이 안 어울림'], ['item', '특정 옷이 별로']];
+const PICK_REASONS = [['color', '색 조합이 별로'], ['fit', '핏·실루엣이 별로'], ['layer', '레이어드가 이상함'], ['hot', '너무 두꺼워 보임'], ['cold', '너무 얇아 보임'], ['mood', '분위기가 내 취향 아님'], ['fabric', '소재·질감이 안 맞음'], ['shoes', '신발이 안 어울림'], ['item', '특정 옷이 별로'], ['recent', '최근에 입었어요']];   // v2.68 E1-c (사용자 12-16)
 const PICK_LABEL = Object.fromEntries(PICK_REASONS);
 /* v2.55 새로고침할 때마다 이유 묻기 (사용자 12-14: "지금부터 새로고침 넘길때마다 다 물어봐", "여러 번 새로고침하고 넘기면 반영하기로 했는데 안 하는 것 같아")
    12-12 기록: 새로고침 16번 중 10번이 같은 BEAMS 로고 후드티 + 숏패딩 + 러닝화 → 그날만 뒤로 미는 걸로는 약했음
@@ -1893,10 +1893,36 @@ function logRoles(l, by) {
   return { ...r, s, src: 'ids' };
 }
 function computeLearn() {
-  const L = { badCombos: new Set(), badPairs: new Set(), goodPairs: new Set(), badColors: new Set(), badFits: new Set(), badItemSit: new Set(), itemBad: {}, bias: 0, hot: 0, cold: 0, nBad: 0, nGood: 0, softPairs: new Set(), softColors: new Set(), softFits: new Set(), softLayer: new Set(), nSkip: 0, comboN: {}, pairN: {}, fabN: {}, shoeN: {} };
+  const L = { badCombos: new Set(), badPairs: new Set(), goodPairs: new Set(), badColors: new Set(), badFits: new Set(), badItemSit: new Set(), itemBad: {}, bias: 0, hot: 0, cold: 0, nBad: 0, nGood: 0, softPairs: new Set(), softColors: new Set(), softFits: new Set(), softLayer: new Set(), nSkip: 0, comboN: {}, pairN: {}, fabN: {}, shoeN: {}, cpN: {}, tired: {} };
   /* v2.56 과적합 줄이기 (딥리서치 9장): 한 번 별로 = 그 조합·짝만 약하게, 같은 게 두 번이면 그때 빼기.
      색 이름 짝·핏 짝은 서로 다른 옷 짝 2개 이상에서 같은 이유가 나와야 규칙으로 (카키 더플 + 데님 셔츠 한 번 → 카키 × 블루 전체 금지 X) */
   const bumpN = (k, key, w) => { L[k][key] = (L[k][key] || 0) + w; }, colS = {}, fitS = {}, addSet = (m, k, v) => (m[k] || (m[k] = new Set())).add(v);
+  /* v2.68 E1 범인 옷 학습 (GPT·사용자 12-16 승인). 범인을 고른 기록은 상의+바지에 몰지 않고 고른 옷끼리의 짝(cpN)으로
+     - 범인 2개 이상 + 색·레이어드·소재·핏·분위기·신발: 범인끼리 모든 짝 +w (역할 무관, 4개 이상이어도 짝당 나누지 않음)
+     - 범인 1개: 상의나 바지면 기존처럼 상의|바지 짝(색·핏·분위기·불편), 이유가 신발·소재면 그 옷만 감점 (임의 상대 옷과 짝 만들지 않음)
+     - 상의·바지가 둘 다 범인이면 pairN은 안 쌓음 (cpN과 중복 감점 방지). 범인 없는 기록은 예전 그대로 */
+  const CP_R = ['color', 'layer', 'fabric', 'fit', 'mood', 'shoes'];
+  const cpAdd = (a, c, w) => { const k = pairKey(a, c); L.cpN[k] = (L.cpN[k] || 0) + w; };
+  const viaCulprits = (cu, r, t, b, w, wItem, noReason, pairRs) => {
+    if (!cu.length) return false;
+    if (cu.length >= 2) {
+      if (r.some(x => CP_R.includes(x)) || (noReason && !r.length))
+        for (let i = 0; i < cu.length; i++) for (let j = i + 1; j < cu.length; j++) {
+          const a = cu[i], c = cu[j]; cpAdd(a, c, w);
+          if (r.includes('color')) addSet(colS, pairKey(byL[a].color, byL[c].color), pairKey(a, c));
+          if (r.includes('fit') && [a, c].includes(t.id) && [a, c].includes(b.id)) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
+        }
+    } else {
+      const id = cu[0];
+      if ((id === t.id || id === b.id) && (r.some(x => pairRs.includes(x)) || (noReason && !r.length))) {
+        bumpN('pairN', t.id + '|' + b.id, w);
+        if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
+        if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
+      }
+      if (r.includes('shoes') || r.includes('fabric')) L.itemBad[id] = (L.itemBad[id] || 0) + wItem;
+    }
+    return true;
+  };
   const recent = state.logs.filter(l => l.fb).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60);
   const byL = Object.fromEntries(state.items.map(i => [i.id, i]));
   for (const l of recent) {
@@ -1906,11 +1932,14 @@ function computeLearn() {
     const r = l.fb.reasons || [];
     if (t && b) {
       bumpN('comboN', [t.id, b.id, o?.id || ''].join('|'), 1);
+      const cuL = [...new Set(l.fb.culprits || [])].filter(id => byL[id] && (l.ids || []).includes(id));   // v2.68 E1
+      if (!viaCulprits(cuL, r, t, b, 1, 1, true, ['color', 'fit', 'mood', 'comfort'])) {
       if (r.some(x => ['color', 'fit', 'comfort'].includes(x)) || !r.length) bumpN('pairN', t.id + '|' + b.id, 1);
       if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
       if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
       if (r.includes('fabric')) { bumpN('fabN', t.id + '|' + b.id, 1); if (o) bumpN('fabN', o.id + '|' + t.id, 1); }
       const s0 = sL?.id; if (r.includes('shoes') && s0) bumpN('shoeN', s0 + '|' + b.id, 1);   // v2.61
+      }
     }
     if (r.includes('hot')) L.hot++;
     if (r.includes('cold')) L.cold++;
@@ -1920,23 +1949,31 @@ function computeLearn() {
   }
   // v2.35 입기 전 별로(skips): 조합은 빼고, 이유는 약하게
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
+  const SK_ROLES = ['o', 'mid', 't', 'in', 'u', 'b', 's'], recentOnly = k => (k.reasons || []).length > 0 && k.reasons.every(x => x === 'recent');
   for (const k of skipsAll().slice(-60)) {
     const t = by[k.t], b = by[k.b], inn = by[k.in], r = k.reasons || [];
     if (!t || !b) continue;
+    const cuK = [...new Set(k.culprits || [])].filter(id => by[id] && SK_ROLES.some(x => k[x] === id));
+    if (r.includes('recent')) {   // v2.68 E1-c 최근에 입었어요: 그 옷(없으면 상의·바지)만 며칠 쉬기, 취향 학습 X
+      const age = Math.max(0, Date.now() - (k.at || new Date(k.date).getTime())) / 864e5;
+      if (age <= 30) for (const id of (cuK.length ? cuK : [t.id, b.id])) L.tired[id] = (L.tired[id] || 0) + .5 ** (age / 4);
+      if (recentOnly(k)) continue;
+    }
     L.nSkip++;
     bumpN('comboN', [t.id, b.id, k.o || ''].join('|'), 1);
+    if (r.includes('hot')) L.hot += 0.5;
+    if (r.includes('cold')) L.cold += 0.5;
+    if (r.includes('item')) for (const id of k.culprits || []) L.itemBad[id] = (L.itemBad[id] || 0) + 0.5;
+    if (viaCulprits(cuK, r, t, b, 1, .5, false, ['color', 'fit', 'mood'])) continue;   // v2.68 E1
     if (r.some(x => ['color', 'fit', 'mood'].includes(x))) bumpN('pairN', t.id + '|' + b.id, 1);
     if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
     if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
     if (r.includes('fabric')) { bumpN('fabN', t.id + '|' + b.id, 1); if (k.o) bumpN('fabN', k.o + '|' + t.id, 1); }
     if (r.includes('shoes') && k.s) bumpN('shoeN', k.s + '|' + b.id, 1);
     if (r.includes('layer')) { if (inn) L.softLayer.add(t.id + '|' + inn.id); else bumpN('pairN', t.id + '|' + b.id, 1); }   // 속티(u)는 조합 점수에 안 들어가서 상하의 짝으로
-    if (r.includes('hot')) L.hot += 0.5;
-    if (r.includes('cold')) L.cold += 0.5;
-    if (r.includes('item')) for (const id of k.culprits || []) L.itemBad[id] = (L.itemBad[id] || 0) + 0.5;
   }
   // v2.55 새로고침 이유 (skipLog에 reasons가 있는 것만, 30일 안)
-  L.tired = {}; L.vibe = 0; L.nRefresh = 0;
+  L.vibe = 0; L.nRefresh = 0;   // v2.68 tired는 위에서 시작 (최근에 입었어요)
   { const now = Date.now(), ROLES = ['o', 'mid', 't', 'in', 'b', 's'];
     for (const e of ls.get('skipLog', [])) {
       const r = e.reasons || [], cu = e.culprits || []; if (!r.length && !cu.length) continue;
@@ -1951,6 +1988,16 @@ function computeLearn() {
       }
       if (r.includes('casual')) L.vibe += .5 ** (age / 14);
       if (r.includes('formal')) L.vibe -= .5 ** (age / 14);
+      if (cu.length) {   // v2.68 E1 범인을 고른 새로고침: 안마다 그 안에 든 범인끼리 (같은 짝은 한 번만)
+        const seen = new Set();
+        for (const q of hit) {
+          const cq = cu.filter(id => by[id] && [...ROLES, 'u'].some(k => q[k] === id)), tq = by[q.t], bq = by[q.b];
+          if (cq.length >= 2) { if (r.some(x => CP_R.includes(x))) for (let i = 0; i < cq.length; i++) for (let j = i + 1; j < cq.length; j++) { const pk = pairKey(cq[i], cq[j]); if (seen.has(pk)) continue; seen.add(pk); cpAdd(cq[i], cq[j], .5); if (r.includes('color')) addSet(colS, pairKey(by[cq[i]].color, by[cq[j]].color), pk); } }
+          else if (cq.length === 1) { const id = cq[0];
+            if ((id === q.t || id === q.b) && r.includes('color') && !seen.has(q.t + '|' + q.b)) { seen.add(q.t + '|' + q.b); bumpN('pairN', q.t + '|' + q.b, .5); addSet(colS, pairKey(tq.color, bq.color), q.t + '|' + q.b); }
+            if ((r.includes('shoes') || r.includes('fabric')) && !seen.has('i' + id) && !r.includes('item')) { seen.add('i' + id); L.itemBad[id] = (L.itemBad[id] || 0) + 0.4; } }
+        }
+      } else
       for (const q of hit) {
         if (r.includes('color')) { bumpN('pairN', q.t + '|' + q.b, .5); if (cu.length) addSet(colS, pairKey(by[q.t].color, by[q.b].color), q.t + '|' + q.b); }
         if (r.includes('layer')) { if (q.in && by[q.in]) L.softLayer.add(q.t + '|' + q.in); else bumpN('pairN', q.t + '|' + q.b, .5); }
@@ -1969,12 +2016,13 @@ function computeLearn() {
   for (const [k, n] of Object.entries(L.pairN)) (n >= 2 ? L.badPairs : L.softPairs).add(k);
   for (const [k, v] of Object.entries(colS)) (v.size >= 2 ? L.badColors : L.softColors).add(k);
   for (const [k, v] of Object.entries(fitS)) (v.size >= 2 ? L.badFits : L.softFits).add(k);
+  L.cpBy = {}; for (const [k, n] of Object.entries(L.cpN)) { const [a, c] = k.split('|'); (L.cpBy[a] || (L.cpBy[a] = {}))[c] = n; (L.cpBy[c] || (L.cpBy[c] = {}))[a] = n; }   // v2.68 E1
   // v2.53 패턴 학습 + 옷별 평가 집계 (스타일리스트 노트에 표시)
   L.pat = {}; L.itemStat = {};
   const bump = (c, w) => { for (const k of patKeys(c)) L.pat[k] = (L.pat[k] || 0) + w; };
   for (const l of recent) { const c = itemsOfIds(l.ids), good = l.fb.rating === 'good'; bump(c, good ? -1 : 1);
     for (const it of c.all) { const st = L.itemStat[it.id] || (L.itemStat[it.id] = { g: 0, b: 0 }); if (good) st.g++; else if (l.fb.culprits?.length ? l.fb.culprits.includes(it.id) : it === c.t || it === c.b) st.b++; } }   // 범인을 안 골랐으면 상의·하의만
-  for (const k of skipsAll().slice(-60)) { const c = { t: by[k.t], in: by[k.in], b: by[k.b], o: by[k.o], mid: by[k.mid], s: by[k.s] }; if (c.t && c.b) bump(c, .5); }
+  for (const k of skipsAll().slice(-60)) { if (recentOnly(k)) continue; const c = { t: by[k.t], in: by[k.in], b: by[k.b], o: by[k.o], mid: by[k.mid], s: by[k.s] }; if (c.t && c.b) bump(c, .5); }
   // 더웠다 = 내가 추천보다 더위를 탐 → 실제보다 따뜻한 날로 보고 얇게 (최대 ±4℃)
   // v2.53 (체감 정확도) 오래된 피드백일수록 약하게(30일마다 반), 오늘과 기온이 7℃ 넘게 다른 날의 피드백은 1/3만
   { const wd0 = dayWeather(), now = Date.now(); let hb = 0;
@@ -3204,9 +3252,22 @@ function patPenalty(c, L) {
 }
 const itemsOfIds = ids => { const by = Object.fromEntries(state.items.map(i => [i.id, i])), its = (ids || []).map(id => by[id]).filter(Boolean), tops = its.filter(i => i.cat === 'top'), outs = its.filter(i => i.cat === 'outer');
   const o = outs.find(i => OVER_SUBS.includes(i.sub)) || outs[0] || null; return { t: tops[0] || null, in: tops[1] || null, b: its.find(i => i.cat === 'bottom') || null, o, mid: outs.find(i => i !== o) || null, s: its.find(i => i.cat === 'shoes') || null, all: its }; };
+/* v2.68 E1 범인 짝: 착장 안에 고른 두 옷이 같이 있으면 한 번 +2.5, 두 번(누적 2) 이상이면 빼기(null) */
+function cpPen(L, its) {
+  const by = L?.cpBy; if (!by) return 0;
+  const ids = its.filter(Boolean).map(i => i.id); let p = 0;
+  for (let i = 0; i < ids.length; i++) { const m = by[ids[i]]; if (!m) continue; for (let j = i + 1; j < ids.length; j++) { const n = m[ids[j]]; if (!n) continue; if (n >= 2) return null; p += n * 2.5; } }
+  return p;
+}
+function cpWith(L, it, its) {   // 속티처럼 나중에 고르는 옷 하나와 나머지 옷 사이만
+  const m = it && L?.cpBy?.[it.id]; if (!m) return 0; let p = 0;
+  for (const x of its) { const n = x && m[x.id]; if (!n) continue; if (n >= 2) return null; p += n * 2.5; }
+  return p;
+}
 function comboScore(x, t, inn, b, o, s, mid = null) {
   const { wd, L, band, outerRule, avoid } = x;
   const cN = L.comboN?.[[t.id, b.id, o?.id || ''].join('|')] || 0; if (cN >= 2) return null;   // v2.56 같은 조합이 두 번 별로면 빼기 (한 번은 약하게)
+  const cpP = cpPen(L, [o, mid, t, inn, b, s]); if (cpP === null) return null;   // v2.68 E1
   if (!layerAllowed(t, inn)) return null;                                 // 허용 목록에 없는 레이어드 X (셔츠 위 셔츠, 니트+후드 등)
   if (collarClash(o, t, inn)) return null;                                // 카라 있는 셔츠자켓·데님자켓을 카라 상의 위에 X
   if (mid && (!midOk(mid, o) || collarClash(mid, t, inn))) return null;    // 안 아우터도 같은 규칙
@@ -3221,7 +3282,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (wd.feel >= 22 && [t, inn, mid].some(i => i && Number(i.warmth || 2) >= 3)) return null;   // v2.56 체감 22℃ 넘으면 니트·두꺼운 상의 X   // v2.53 코트 + 가디건 + 두꺼운 니트는 너무 부해요 (가디건은 얇은 니트·셔츠 위에만)      // v2.24 사용자: "반팔셔츠 위에는 니트 안 입어" → 니트 가디건·집업도 마찬가지
   let score = itemPenalty({ ...t, warmth: layeredWarmth(t, inn) }, band.top, 1) + itemPenalty(b, band.bottom, 1);
   if (inn) score += itemPenalty(inn, [1, 5]) + layerScore(t, inn);
-  score += cN * 3 + Math.min(6, (L.pairN?.[t.id + '|' + b.id] || 0) * 2.5);   // v2.56 한 번 2.5, 두 번 5 (짝 단위)
+  score += cN * 3 + Math.min(6, (L.pairN?.[t.id + '|' + b.id] || 0) * 2.5) + cpP;   // v2.56 한 번 2.5, 두 번 5 (짝 단위)   // v2.68 범인 짝
   if (L.goodPairs.has(t.id + '|' + b.id)) score -= 1.5;
   if (L.likeTB) score -= Math.min(2, L.likeTB[t.id + '|' + b.id] || 0) * .75 + (o ? Math.min(2, L.likeOT[o.id + '|' + t.id] || 0) * .5 : 0);   // v2.59 입기 전 좋아요
   if (L.badColors.has(pairKey(t.color, b.color))) score += 3;   // 서로 다른 옷 짝 2개 이상에서 색 이유
@@ -3946,6 +4007,7 @@ function teeScore(tee, base, c, wd) {
   } else why.push('터틀넥이라 티는 가려져요');
   if (wd && wd.feel <= 10 && tee.sub === '긴팔티') { p -= wd.feel <= 5 ? 1.6 : 1; why.push(wd.feel <= 5 ? '한겨울이라 긴팔티로 보온을 더했어요' : '쌀쌀해서 속에 긴팔티를 받쳤어요'); }   // v2.22 긴팔 속티 더 자주
   if (daysSince(tee.lastWorn) <= 1) p += 0.8;
+  p += cpWith(learn(), tee, [c.o, c.mid, c.t, c.in, c.b, c.s]) || 0;   // v2.68 E1 범인 짝 (2번이면 pickUnderTee에서 이미 뺌)
   return { p: p + Math.random() * 0.3, why };
 }
 function pickUnderTee(c, wd, exceptId) {
@@ -3956,6 +4018,7 @@ function pickUnderTee(c, wd, exceptId) {
   const old = exceptId != null ? state.items.find(i => i.id === exceptId) : null;
   let pool = state.items.filter(i => isTee(i) && !i.stored && !ex.includes(i.id) && i !== c.t && i !== c.in && i.id !== exceptId);
   if (old && pool.some(i => i.color !== old.color)) pool = pool.filter(i => i.color !== old.color);   // 바꾸기는 다른 색으로
+  pool = pool.filter(i => cpWith(learn(), i, [c.o, c.mid, c.t, c.in, c.b, c.s]) !== null);   // v2.68 E1 두 번 지목된 짝 빼기
   if (!pool.length) return null;
   const scored = pool.map(t => [t, teeScore(t, base, c, wd)]).sort((a, b) => a[1].p - b[1].p);
   c.uWhy = scored[0][1].why[0] || (isKnit(base) && base.warmth >= 4 ? '두꺼운 니트라 무난한 기본 티로 충분해요' : '');
@@ -4993,6 +5056,10 @@ function renderLearn() {
   const tired = Object.keys(L.tired || {}).filter(id => by[id] && L.tired[id] >= .3);
   if (tired.length) rows.push('며칠 쉬는 옷: ' + tired.map(id => by[id].color + ' ' + by[id].sub).join(', '));
   if (Math.abs(L.vibe || 0) >= .3) rows.push(L.vibe > 0 ? '캐주얼·스포티한 조합을 줄이는 중' : '포멀한 조합을 줄이는 중');
+  { const by2 = by, ks = Object.entries(L.cpN || {}).filter(([k]) => k.split('|').every(id => by2[id])), nm = k => k.split('|').map(id => by2[id].color + ' ' + by2[id].sub).join(' + ');
+    const out = ks.filter(([, n]) => n >= 2), soft = ks.filter(([, n]) => n < 2);
+    if (out.length) rows.push('같이 안 입히는 옷 짝(두 번 지목): ' + out.map(([k]) => nm(k)).join(', '));
+    if (soft.length) rows.push('한 번 지목돼서 약하게 미루는 옷 짝 ' + soft.length + '개'); }   // v2.68 E1
   if (L.badColors.size) rows.push('피하는 색 짝: ' + [...L.badColors].map(k => k.replace('|', '+')).join(', '));
   if (L.badFits.size) rows.push('피하는 핏 짝(상의+하의): ' + [...L.badFits].map(k => k.split('|').map(n => FITS[n - 1][1]).join('+')).join(', '));
   const bad = Object.keys(L.itemBad).filter(id => by[id]);
