@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.73</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.74</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2104,7 +2104,9 @@ function silReason(c) {
 // 추구미 프로필 / 선호 핏
 const inspoProfile = () => ls.get('inspo', null);
 const prefFit = () => ls.get('prefFit', {});
-const effFit = cat => prefFit()[cat] || (state.useInspo && inspoProfile()?.fit?.[cat]) || '';
+/* v2.74 C3 선호 핏 여러 개: 저장값은 예전처럼 문자열 하나이거나 배열. fitList로 늘 배열로 읽음 (마이그레이션 없음, 새 핏 값이 생겨도 FIT_N에만 있으면 동작) */
+const fitList = v => (Array.isArray(v) ? v : v ? [v] : []).filter(w => FIT_N[w]);
+const effFit = cat => { const pf = fitList(prefFit()[cat]); return pf.length ? pf : fitList(state.useInspo && inspoProfile()?.fit?.[cat]); };
 
 // 핏 점수: 실루엣 밸런스 + 내가 좋아하는 핏
 /* ---------- v2.23 원단감 (사용자: "핏 / 색조합 / 원단감 — 상의 재질, 하의 재질이 어울리는지") ----------
@@ -2395,10 +2397,10 @@ function fitPenalty(t, b, o) {
   const ft = fitN(t), fb = fitN(b);
   if (o && fitN(o) < ft) p += 3;                         // 아우터가 안에 입은 상의보다 작으면 겹쳐 입기 불편
   if (ft <= 2 && fb <= 2) p += ft === 1 && fb === 1 ? 2.5 : 1.5; // 위아래 다 붙으면 답답해 보임
-  if (ft === 4 && fb === 4) p -= 0.6;                    // v2.23 사용자 답: "다 넉넉한 거 좋아함" → 감점 대신 살짝 가산
+  if (ft === 4 && fb === 4) p -= 0.6;                    // v2.23 살짝 가산. v2.74: 사용자 선호로 확정한 건 아님, 착용·좋아요 기록에 반대 증거가 없어서 유지
   for (const [it, cat] of [[t, 'top'], [b, 'bottom'], [o, 'outer']]) {
-    const want = effFit(cat);
-    if (it && want) p += Math.abs(fitN(it) - FIT_N[want]) * 1.2;
+    const want = effFit(cat);   // v2.74 고른 핏 중 하나면 0, 아니면 가장 가까운 핏과의 차이
+    if (it && want.length) p += Math.min(...want.map(w => Math.abs(fitN(it) - FIT_N[w]))) * 1.2;
   }
   return p;
 }
@@ -3144,7 +3146,7 @@ function layerScore(t, inn) {
   if (!inn) return 0;
   let p = 0.8 - (ls.get('likeLayer', false) ? 1.6 : 0) - (inn.layer ? 0.4 : 0);
   const gap = fitN(inn) - fitN(t);                                // 안의 옷이 더 크면 어색
-  if (gap === 1) p += LAYER_OPEN.includes(t.sub) ? 0.5 : 2; else if (gap >= 2) p += 2;   // v2.24: 니트 안 더 큰 니트·티는 밑단이 삐져나옴 (평가 카드의 핏 '아쉬워요'와 맞춤)
+  if (gap === 1) p += 0.5; else if (gap >= 2) p += LAYER_OPEN.includes(t.sub) ? 2 : 3;   // v2.74 C1: 1단계는 레이어드 니트처럼 의도된 경우가 많아 약하게, 2단계부터 별로 (가디건류 2단계는 예전 그대로 2)   // v2.24: 니트 안 더 큰 니트·티는 밑단이 삐져나옴 (평가 카드의 핏 '아쉬워요'와 맞춤)
   if (inn.warmth > t.warmth) p += 1 + (inn.warmth - t.warmth) * 0.5; // 두꺼운 걸 안에 입으면 부해 보임
   if (inn.color === t.color) p += inn.sub === t.sub ? 2.5 : 0.6;   // 같은 색이면 겹친 게 안 보임 (같은 옷 두 벌이면 크게)
   if (layerGood(t, inn)) return p - 2;                              // 정리해 둔 레이어드 색이면 우선
@@ -3744,7 +3746,7 @@ async function aiStylist(date, key, anchorId = null) {
     '내용: 피팅 직후 고객에게 설명하듯 자신 있고 구체적으로. "무난해요", "잘 어울려요" 같은 빈말 금지, 반드시 실제 옷 이름(색+종류)을 들어 말한다.',
     '날씨: 최저 ' + wd.min + '℃ / 최고 ' + wd.max + '℃, 체감 ' + wd.feel + '℃' + (wd.rainy ? ', 비' : '') + (wd.snow ? ', 눈' : '') + (wd.windy ? ', 바람 강함' : ''),
     '체형: ' + ([bd.h ? '키 ' + bd.h + 'cm' : '', ...(bd.traits || [])].filter(Boolean).join(', ') || '정보 없음'),
-    (coatPref() ? '아우터 취향: 패딩보다 코트를 좋아함 (아주 추운 날 제외)\n' : '') + '좋아하는 핏: ' + (FIT_CATS.map(k => pf[k] ? CATS[k] + ' ' + FIT_LABEL[pf[k]] : '').filter(Boolean).join(', ') || '상관없음'),
+    (coatPref() ? '아우터 취향: 패딩보다 코트를 좋아함 (아주 추운 날 제외)\n' : '') + '좋아하는 핏: ' + (FIT_CATS.map(k => fitList(pf[k]).length ? CATS[k] + ' ' + fitList(pf[k]).map(w => FIT_LABEL[w]).join('·') : '').filter(Boolean).join(', ') || '상관없음'),
     pr ? inspoBrief(pr) + '\n추구미 규칙: [추구미 사진 재현] 후보는 고객이 모은 사진 한 장을 옷장으로 그대로 옮긴 것이다. 3안 중 2안은 서로 다른 사진의 재현 후보로 고른다. 재현 후보가 없으면 3안 중 최소 1안은 추구미를 가장 충실하게 재현한 후보([추구미 …] 표시가 많은 것)로 고르고 best_for를 "추구미"로 쓴다. 그 안의 why에는 추구미의 레이어드 방식·포인트 주는 법 중 무엇을 따랐는지 짚는다.' : '추구미: 없음'
   ].join('\n');
   const text = cands.map((c, i) => '#' + (i + 1) + ' ' + [c.o && (c.mid ? '겉 아우터 ' : '아우터 ') + itemDesc(c.o), c.mid && '안 아우터 ' + itemDesc(c.mid), '상의 ' + itemDesc(c.t), c.in && '이너 ' + itemDesc(c.in), '하의 ' + itemDesc(c.b), c.s && '신발 ' + itemDesc(c.s)].filter(Boolean).join(' / ') +
@@ -4003,6 +4005,7 @@ function teeScore(tee, base, c, wd) {
   const why = [];
   let p = 0;
   if (layerGood(base, tee)) { p -= 1.5; why.push(base.color + ' 니트 + ' + tee.color + ' 티는 정리해 둔 레이어드 색이에요'); }
+  { const gap = fitN(tee) - fitN(base); if (gap === 1) p += 0.5; else if (gap >= 2) p += 3; }   // v2.74 C2 속티도 이너와 같은 핏 차이 기준 (속티 고를 때만)
   const thinLight = kL > 65 && base.warmth <= 3;
   if (thinLight && tL < kL - 20) p += 3;   // 밝고 얇은 니트 → 어두운 티는 비침
   if (thinLight && ['화이트', '아이보리', '베이지'].includes(tee.color)) { p -= 1; why.push('밝고 얇은 니트라 밝은 티를 받쳐야 안 비쳐요'); }
@@ -4638,7 +4641,7 @@ function fitCheck(c) {
   const U = c.o || c.t, fu = fitN(U), fb = fitN(c.b), bd = bodyInfo(), h = +bd.h || 0, thin = (bd.traits || []).includes('마른 편');
   const good = [], bad = [];
   if (c.o && fitN(c.o) < fitN(c.t)) bad.push(lookName(c.o) + '가 안에 입은 ' + lookName(c.t) + '보다 작아요');
-  if (c.in && fitN(c.in) - fitN(c.t) >= (LAYER_OPEN.includes(c.t.sub) ? 2 : 1)) bad.push('안에 입은 ' + lookName(c.in) + '가 겉 상의보다 커서 밑단이 삐져나와요');
+  if (c.in && fitN(c.in) - fitN(c.t) >= 2) bad.push('안에 입은 ' + lookName(c.in) + '가 겉 상의보다 커서 밑단이 삐져나와요');
   if (c.mid && fitN(c.mid) > fitN(c.o)) bad.push('안 아우터가 겉 아우터보다 커요');
   if (fu <= 2 && fb <= 2) bad.push('위아래가 다 붙어서 답답해 보여요');
   else if (fu === 4 && fb === 4) {
@@ -6127,7 +6130,7 @@ async function renderInspo() {
   // 선호 핏
   const pf = prefFit();
   $('prefFit').innerHTML = FIT_CATS.map(cat => '<div class="fitrow"><span class="small" style="font-weight:600">' + CATS[cat] + '</span><div class="chips" data-cat="' + cat + '">' +
-    [['', '상관없음'], ...FITS].map(([k, v]) => '<button data-v="' + k + '" class="' + ((pf[cat] || '') === k ? 'on' : '') + '">' + v + '</button>').join('') + '</div></div>').join('');
+    [['', '상관없음'], ...FITS].map(([k, v]) => '<button data-v="' + k + '" class="' + ((k ? fitList(pf[cat]).includes(k) : !fitList(pf[cat]).length) ? 'on' : '') + '">' + v + '</button>').join('') + '</div></div>').join('');
   // 캡처 목록
   const imgs = dbConn ? await dbAll('inspo') : [];
   // v2.24 캡처가 100장 넘게 쌓일 수 있어서 기본은 12장만, 버튼으로 모두 보기
@@ -6483,7 +6486,7 @@ async function exportLite() {
 }
 /* v2.27 업데이트 파일 (Claude가 백업을 읽고 만들어 줌, kind 'closet-update')
    { v, kind, at, picks: { date, list: [obIds + ai], compare }, notes: { 옷id: { 코멘트id: rx } }, fixes: { 옷id: { 고칠 칸 } }, taste: { text, bullets } } */
-const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick', 'sty', 'fitManual'];   // v2.51 sty = 스타일리스트 노트 / v2.45 질감·원단·두께감·광택·디테일·분위기
+const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick', 'sty', 'fitManual', 'fitDetail'];   // v2.74 fitDetail: 하의 세부 핏(와이드, 루즈 스트레이트, 정핏 일자, 테이퍼드). 지금은 저장만, 나중 태그 구분용   // v2.51 sty = 스타일리스트 노트 / v2.45 질감·원단·두께감·광택·디테일·분위기
 async function importUpdate(d) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i])), n = { notes: 0, fixes: 0, picks: 0 };
   for (const [id, f] of Object.entries(d.fixes || {})) { const it = by[id]; if (!it || !f) continue;
@@ -6991,7 +6994,8 @@ $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importData(f); };
 $('sampleAdd').onclick = addSamples;
 // 추구미
-$('prefFit').onclick = e => { const b = e.target.closest('button'); if (!b) return; const cat = b.parentElement.dataset.cat; const pf = prefFit(); pf[cat] = b.dataset.v; ls.set('prefFit', pf); recompute(true); };
+$('prefFit').onclick = e => { const b = e.target.closest('button'); if (!b) return; const cat = b.parentElement.dataset.cat; const pf = prefFit(), v = b.dataset.v, cur = fitList(pf[cat]);   // v2.74 여러 개 선택: 누르면 켜고 끄기, 상관없음은 전부 끄기
+  pf[cat] = !v ? '' : cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; if (Array.isArray(pf[cat]) && pf[cat].length < 2) pf[cat] = pf[cat][0] || ''; ls.set('prefFit', pf); renderInspo(); recompute(true); };
 $('inspoAdd').onclick = () => $('inspoFile').click();
 $('inspoFile').onchange = async e => {
   const fs = [...e.target.files]; e.target.value = '';
