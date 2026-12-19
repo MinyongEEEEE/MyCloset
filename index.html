@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.80</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.81</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -3057,7 +3057,8 @@ function recreate(r, x, botC, shoeOpts, alt) {
 // v2.40 새로고침 = "이건 아니에요" 신호. 오늘 넘긴 옷·사진은 다음 새로고침에서 확실히 뒤로, 기록은 밤 백업 때 Claude가 분석
 function seenToday() { const d = todayStr(state.day), s0 = ls.get('seen', null); return s0 && s0.d === d ? s0 : { d, ids: {}, looks: [] }; }
 function noteSkip(combos, fb) {
-  if (!combos?.length) return;
+  combos = (combos || []).filter(c => !likedNow(c));   // v2.81 좋아요 누른 안은 넘긴 기록(오늘 넘긴 옷, 자주 넘긴 옷, 넘긴 사진)에서 뺌
+  if (!combos.length) return;
   markLookSkip(combos);   // v2.58
   const sn = seenToday();
   for (const c of combos) { for (const it of [c.t, c.in, c.mid, c.b, c.s]) if (it) sn.ids[it.id] = (sn.ids[it.id] || 0) + 1; if (c.look && !sn.looks.includes(c.look.id)) sn.looks.push(c.look.id); }
@@ -4950,11 +4951,13 @@ function fbSheetMode(m) {
 // v2.55 새로고침 = 이유 묻고 넘기기
 function openRefreshFb() {
   if (!state.combos?.length) return doRefresh(null);
+  const rest = state.combos.filter(c => !likedNow(c)), nLiked = state.combos.length - rest.length;   // v2.81 셋 다 좋아요면 이유 안 묻고 바로
+  if (!rest.length) return doRefresh(null);
   fbSheetMode('refresh'); fbLog = null; fbPick = null;
   fbDraft = { rating: 'bad', reasons: [], culprits: [] };
   const seen = new Set(), its = [];
-  for (const c of state.combos) for (const i of [c.o, c.mid, c.t, c.in, c.b, c.s]) if (i && !seen.has(i.id)) { seen.add(i.id); its.push(i); }
-  $('fbTitle').textContent = state.combos.length + '안 다 넘길게요';
+  for (const c of rest) for (const i of [c.o, c.mid, c.t, c.in, c.b, c.s]) if (i && !seen.has(i.id)) { seen.add(i.id); its.push(i); }
+  $('fbTitle').textContent = nLiked ? rest.length + '안 넘길게요 (좋아요 ' + nLiked + '안은 빼고)' : state.combos.length + '안 다 넘길게요';
   $('fbThumbs').innerHTML = '';
   $('fbItems').innerHTML = its.map(i => '<button data-id="' + esc(i.id) + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>').join('');
   $('fbNote').value = ''; $('fbNote').placeholder = '예: 후드티는 이제 그만';
@@ -4964,12 +4967,14 @@ function openRefreshFb() {
 }
 async function doRefresh(fb) {
   try { await loadWeather(false); } catch {}
+  const prev = state.combos || [];
   noteSkip(state.combos, fb);   // v2.40 · v2.55 이유도
   if (fb && (fb.reasons.length || fb.culprits.length)) computeLearn();
   const avoid = state.combos.flatMap(x => [x.t.id, x.b.id]);
   state.combos = planFor(true, avoid); state.pick = 0; state.selItem = null; state.undo = null;
   renderWeather(); renderOutfit();
-  toast(fb && (fb.reasons.length || fb.culprits.length) ? '이유를 기억해 둘게요. 새 조합으로 바꿨어요' : '새로운 조합으로 바꿨어요');
+  const allLiked = !!prev.length && prev.every(likedNow);
+  toast(fb && (fb.reasons.length || fb.culprits.length) ? '이유를 기억해 둘게요. 새 조합으로 바꿨어요' : allLiked ? '좋아요는 그대로 두고 새 조합으로 바꿨어요' : '새로운 조합으로 바꿨어요');
   if (!anchorArg()) setTimeout(maybeCompare, 400);   // v2.56 둘 중 하나
 }
 // v2.56 둘 중 하나: 후보 중 한두 벌만 다른 두 코디 (점수가 비슷할수록 배울 게 많음)
