@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.72</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.73</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1904,13 +1904,14 @@ function computeLearn() {
      - 상의·바지가 둘 다 범인이면 pairN은 안 쌓음 (cpN과 중복 감점 방지). 범인 없는 기록은 예전 그대로 */
   const CP_R = ['color', 'layer', 'fabric', 'fit', 'mood', 'shoes'];
   const cpAdd = (a, c, w) => { const k = pairKey(a, c); L.cpN[k] = (L.cpN[k] || 0) + w; };
-  const viaCulprits = (cu, r, t, b, w, wItem, noReason, pairRs) => {
+  const colorOk = (a, c, t, b, innId) => (a === b.id || c === b.id) && [a, c].some(x => x === t.id || (innId && x === innId));   // v2.73 색 규칙은 상의+바지, 이너+바지 짝에서만 (그 외 짝은 cpN만)
+  const viaCulprits = (cu, r, t, b, w, wItem, noReason, pairRs, innId) => {
     if (!cu.length) return false;
     if (cu.length >= 2) {
       if (r.some(x => CP_R.includes(x)) || (noReason && !r.length))
         for (let i = 0; i < cu.length; i++) for (let j = i + 1; j < cu.length; j++) {
           const a = cu[i], c = cu[j]; cpAdd(a, c, w);
-          if (r.includes('color')) addSet(colS, pairKey(byL[a].color, byL[c].color), pairKey(a, c));
+          if (r.includes('color') && colorOk(a, c, t, b, innId)) addSet(colS, pairKey(byL[a].color, byL[c].color), pairKey(a, c));
           if (r.includes('fit') && [a, c].includes(t.id) && [a, c].includes(b.id)) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
         }
     } else {
@@ -1927,14 +1928,14 @@ function computeLearn() {
   const recent = state.logs.filter(l => l.fb).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60);
   const byL = Object.fromEntries(state.items.map(i => [i.id, i]));
   for (const l of recent) {
-    const { t, b, o, s: sL } = logRoles(l, byL);   // v2.61
+    const { t, b, o, s: sL, in: inL } = logRoles(l, byL);   // v2.61
     if (l.fb.rating === 'good') { L.nGood++; if (t && b) L.goodPairs.add(t.id + '|' + b.id); continue; }
     L.nBad++;
     const r = l.fb.reasons || [];
     if (t && b) {
       bumpN('comboN', [t.id, b.id, o?.id || ''].join('|'), 1);
       const cuL = [...new Set(l.fb.culprits || [])].filter(id => byL[id] && (l.ids || []).includes(id));   // v2.68 E1
-      if (!viaCulprits(cuL, r, t, b, 1, 1, true, ['color', 'fit', 'mood', 'comfort'])) {
+      if (!viaCulprits(cuL, r, t, b, 1, 1, true, ['color', 'fit', 'mood', 'comfort'], inL?.id || null)) {
       if (r.some(x => ['color', 'fit', 'comfort'].includes(x)) || !r.length) bumpN('pairN', t.id + '|' + b.id, 1);
       if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
       if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
@@ -1965,7 +1966,7 @@ function computeLearn() {
     if (r.includes('hot')) L.hot += 0.5;
     if (r.includes('cold')) L.cold += 0.5;
     if (r.includes('item')) for (const id of k.culprits || []) L.itemBad[id] = (L.itemBad[id] || 0) + 0.5;
-    if (viaCulprits(cuK, r, t, b, 1, .5, false, ['color', 'fit', 'mood'])) continue;   // v2.68 E1
+    if (viaCulprits(cuK, r, t, b, 1, .5, false, ['color', 'fit', 'mood'], k.in || null)) continue;   // v2.68 E1
     if (r.some(x => ['color', 'fit', 'mood'].includes(x))) bumpN('pairN', t.id + '|' + b.id, 1);
     if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
     if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
@@ -1993,7 +1994,7 @@ function computeLearn() {
         const seen = new Set();
         for (const q of hit) {
           const cq = cu.filter(id => by[id] && [...ROLES, 'u'].some(k => q[k] === id)), tq = by[q.t], bq = by[q.b];
-          if (cq.length >= 2) { if (r.some(x => CP_R.includes(x))) for (let i = 0; i < cq.length; i++) for (let j = i + 1; j < cq.length; j++) { const pk = pairKey(cq[i], cq[j]); if (seen.has(pk)) continue; seen.add(pk); cpAdd(cq[i], cq[j], .5); if (r.includes('color')) addSet(colS, pairKey(by[cq[i]].color, by[cq[j]].color), pk); } }
+          if (cq.length >= 2) { if (r.some(x => CP_R.includes(x))) for (let i = 0; i < cq.length; i++) for (let j = i + 1; j < cq.length; j++) { const pk = pairKey(cq[i], cq[j]); if (seen.has(pk)) continue; seen.add(pk); cpAdd(cq[i], cq[j], .5); if (r.includes('color') && tq && bq && colorOk(cq[i], cq[j], tq, bq, q.in || null)) addSet(colS, pairKey(by[cq[i]].color, by[cq[j]].color), pk); } }
           else if (cq.length === 1) { const id = cq[0];
             if ((id === q.t || id === q.b) && r.includes('color') && !seen.has(q.t + '|' + q.b)) { seen.add(q.t + '|' + q.b); bumpN('pairN', q.t + '|' + q.b, .5); addSet(colS, pairKey(tq.color, bq.color), q.t + '|' + q.b); }
             if ((r.includes('shoes') || r.includes('fabric')) && !seen.has('i' + id) && !r.includes('item')) { seen.add('i' + id); L.itemBad[id] = (L.itemBad[id] || 0) + 0.4; } }
@@ -4857,7 +4858,8 @@ function openTagCheck() {
     '<div class="small muted">확인 끝 ' + S.done + '장 · 사진에 보이는 그대로 골라 주세요</div>' +
     '<img src="' + r.photo + '" alt="" style="width:100%;max-height:45vh;object-fit:contain;border-radius:14px;background:#fff">' +
     tcVisible(a).map(q => '<div class="field"><span class="lab">' + esc(q[1]) + '</span><div class="chips" data-q="' + q[0] + '">' + q[2].map(([v, t]) => '<button data-v="' + v + '"' + (a[q[0]] === v ? ' class="on"' : '') + '>' + esc(t) + '</button>').join('') + '</div></div>').join('') +
-    '<div class="row"><button class="btn" id="tcPrev">이전</button><button class="btn" id="tcSkip">건너뛰기</button><button class="btn pri" id="tcNext">다음</button></div></div>';
+    '<div class="row"><button class="btn" id="tcPrev">이전</button><button class="btn" id="tcSkip">건너뛰기</button><button class="btn pri" id="tcNext">다음</button></div>' +
+    '<button class="btn" id="tcDel" style="min-height:40px;color:#b33">추구미 아님, 이 사진 지우기</button></div>';   // v2.73
   d.classList.add('on');
   d.querySelectorAll('.chips[data-q] button').forEach(b => b.onclick = async () => {
     const q = b.parentElement.dataset.q, a0 = { ...a }; a[q] = b.dataset.v;
@@ -4867,6 +4869,8 @@ function openTagCheck() {
   $('tcClose').onclick = () => { d.classList.remove('on'); renderTcCard(); };
   $('tcPrev').onclick = () => { const P2 = tcPlan(); for (let k = P2.pos - 1; k >= 0; k--) if (tcLook(P2.order[k])) return go(k); toast('첫 사진이에요'); };
   $('tcSkip').onclick = () => { const P2 = tcPlan(); if (!tcDone(id) && !(P2.skipped || []).includes(id)) { P2.skipped = [...(P2.skipped || []), id]; ls.set('tagCheck', P2); } go(tcNextPos(tcPlan(), P2.pos)); };
+  $('tcDel').onclick = async () => { if (!confirm('이 사진을 추구미에서 지울까요? 지우면 되돌릴 수 없어요')) return;   // v2.73 설정 지우기와 같은 처리
+    await deleteInspo([id]); const P2 = tcPlan(); P2.skipped = (P2.skipped || []).filter(i => i !== id); ls.set('tagCheck', P2); recompute(true); renderInspo(); toast('지웠어요'); go(tcNextPos(tcPlan(), P2.pos)); };
   $('tcNext').onclick = () => { if (!tcDone(id)) { toast('모든 질문에 답해 주세요. 애매하면 모르겠어요를 골라 주세요'); return; } go(tcNextPos(tcPlan(), tcPlan().pos)); };
 }
 function renderBackupBanner() {
@@ -6479,7 +6483,7 @@ async function exportLite() {
 }
 /* v2.27 업데이트 파일 (Claude가 백업을 읽고 만들어 줌, kind 'closet-update')
    { v, kind, at, picks: { date, list: [obIds + ai], compare }, notes: { 옷id: { 코멘트id: rx } }, fixes: { 옷id: { 고칠 칸 } }, taste: { text, bullets } } */
-const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick', 'sty'];   // v2.51 sty = 스타일리스트 노트 / v2.45 질감·원단·두께감·광택·디테일·분위기
+const FIX_KEYS = ['sub', 'color', 'material', 'collar', 'collarManual', 'fit', 'warmth', 'length', 'pattern', 'logo', 'moods', 'brand', 'memo', 'detail', 'layer', 'tex', 'fabric', 'heft', 'sheen', 'feat', 'vibe', 'pick', 'sty', 'fitManual'];   // v2.51 sty = 스타일리스트 노트 / v2.45 질감·원단·두께감·광택·디테일·분위기
 async function importUpdate(d) {
   const by = Object.fromEntries(state.items.map(i => [i.id, i])), n = { notes: 0, fixes: 0, picks: 0 };
   for (const [id, f] of Object.entries(d.fixes || {})) { const it = by[id]; if (!it || !f) continue;
@@ -6512,10 +6516,15 @@ async function importUpdate(d) {
   }
   let np = false, nd = 0;   // v2.38 Claude가 전부 보고 만든 추구미 정리 + 같은 코디 사진 표시
   if (d.profile && typeof d.profile === 'object' && d.profile.name && d.profile.layering) { const old = inspoProfile() || {}; ls.set('inspo', { ...d.profile, missing: Array.isArray(d.profile.missing) ? d.profile.missing : old.missing || [], by: 'claude' }); np = true; }
-  if (Array.isArray(d.inspoDel) && d.inspoDel.length) {   // v2.72 사용자가 지우라고 한 추구미 사진 (설정의 사진 지우기와 같은 처리, 없는 id는 무시)
-    const have = new Set((await dbAll('inspo')).map(x => x.id));
-    for (const id of d.inspoDel) if (have.has(id)) { await dbDel('inspo', id); n.inspoDel = (n.inspoDel || 0) + 1; }
-    if (n.inspoDel) { const left = new Set((await dbAll('inspo')).map(x => x.id)); for (const r of await dbAll('inspo')) if (r.dup && !left.has(r.dup)) { delete r.dup; await dbPut('inspo', r); } await loadLiked(); } }
+  if (Array.isArray(d.inspoDel) && d.inspoDel.length) n.inspoDel = await deleteInspo(d.inspoDel);   // v2.72 → v2.73 공통 지우기
+  if (Array.isArray(d.skipFix) && d.skipFix.length) {   // v2.73 E1-d 메모 보강: 기록 시각으로 정확히 한 건, 원래 값 보관, 두 번 넣어도 한 번만
+    const sk = skipsAll(), R7 = ['o', 'mid', 't', 'in', 'u', 'b', 's'], okR = x => PICK_REASONS.some(([v]) => v === x);
+    for (const f of d.skipFix) { const k = f && sk.find(x => x.at === f.at); if (!k) { n.fixMiss = (n.fixMiss || 0) + 1; continue; } if (k.fix) continue;
+      const orig = { reasons: [...(k.reasons || [])], culprits: [...(k.culprits || [])] };
+      const r = Array.isArray(f.setReasons) ? f.setReasons.filter(okR) : [...orig.reasons]; for (const x of f.addReasons || []) if (okR(x) && !r.includes(x)) r.push(x);
+      const cu = [...orig.culprits]; for (const id of f.addCulprits || []) if (R7.some(z => k[z] === id) && !cu.includes(id)) cu.push(id);
+      k.reasons = r; k.culprits = cu; k.fix = { by: 'claude', at: Date.now(), orig, note: f.note || '' }; n.skipFix = (n.skipFix || 0) + 1; }
+    if (n.skipFix) { ls.set('skips', sk); computeLearn(); } }
   if (d.inspoDup && typeof d.inspoDup === 'object') { for (const r of await dbAll('inspo')) { const v = d.inspoDup[r.id] || null; if ((r.dup || null) !== v) { if (v) r.dup = v; else delete r.dup; await dbPut('inspo', r); } if (v) nd++; } }
   let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
   if (d.inspoNotes && typeof d.inspoNotes === 'object') { const all = await dbAll('inspo');
@@ -6549,7 +6558,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
@@ -7007,12 +7016,18 @@ $('inspoGrid').onclick = async e => { const pk = state.inspoEdit && e.target.clo
   await dbDel('inspo', b.dataset.id); renderInspo(); };
 $('insDone').onclick = () => { state.inspoEdit = false; state.inspoSel = new Set(); renderInspo(); };
 $('insSelAll').onclick = () => { const S = state.inspoSel; if (S.size === state.inspoIds.length) S.clear(); else state.inspoIds.forEach(id => S.add(id)); renderInspo(); };
+/* v2.73 추구미 사진 지우기 공통 (설정 지우기, 업데이트 파일 inspoDel, 태그 확인 '추구미 아님'이 같은 처리)
+   없는 id는 무시, 지운 사진을 대표로 묶여 있던 사진은 다시 따로. 태그 확인 순서·답은 그대로 두고 지운 사진은 화면과 통계에서 빠짐(tcLook 없음) */
+async function deleteInspo(ids) {
+  const have = new Set((await dbAll('inspo')).map(x => x.id)), del = ids.filter(id => have.has(id));
+  for (const id of del) await dbDel('inspo', id);
+  if (del.length) { const left = new Set((await dbAll('inspo')).map(x => x.id)); for (const r of await dbAll('inspo')) if (r.dup && !left.has(r.dup)) { delete r.dup; await dbPut('inspo', r); } await loadLiked(); }
+  return del.length;
+}
 $('insDel').onclick = async () => { const ids = [...state.inspoSel]; if (!ids.length) return;
   if (!confirm('추구미 사진 ' + ids.length + '장을 지울까요? 지우면 되돌릴 수 없어요')) return;
-  for (const id of ids) await dbDel('inspo', id);
-  const left = new Set((await dbAll('inspo')).map(x => x.id));
-  for (const r of await dbAll('inspo')) if (r.dup && !left.has(r.dup)) { delete r.dup; await dbPut('inspo', r); }   // 지운 사진을 대표로 묶여 있던 사진은 다시 따로
-  state.inspoSel = new Set(); state.inspoEdit = false; await loadLiked(); renderInspo(); recompute(true); toast(ids.length + '장 지웠어요');
+  const nd = await deleteInspo(ids);
+  state.inspoSel = new Set(); state.inspoEdit = false; renderInspo(); recompute(true); toast(nd + '장 지웠어요');
 };
 $('inspoRun').onclick = analyzeInspo;
 // 체형
