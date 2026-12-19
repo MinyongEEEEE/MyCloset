@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.79</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.80</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -888,8 +888,8 @@ function tastePenalty(c) {
   // 배색: 톤온톤·포인트 하나 가산
   const ce = c.ce || colorEval([c.o, c.mid, c.t, c.in, c.b, c.s]);
   const pts = new Set(its.filter(i => !colorOf(i.color)[2]).map(i => layerKey(i.color))).size;
-  if (/^톤온톤/.test(ce.label)) p -= 1.5;
-  if (pts === 1) p -= 1; else if (pts >= 2) p += 1.5;
+  if (/^톤온톤/.test(ce.label)) p -= 0;   // v2.80 C1 톤온톤 −1.5 → 0 (C0: 이름 기준 중복 가산, colorEval이 이미 +3)
+  if (pts === 1) p -= 0; else if (pts >= 2) p += 0;   // v2.80 C1 포인트 개수 −1/+1.5 → 0/0 (C0: 색 이름 기준 판정이 실제 색 기준과 42% 다름, colorEval이 실제 색으로 이미 판단)
   return p;
 }
 function tasteReason(c) {
@@ -1791,7 +1791,7 @@ function colorEval(list) {
   if (tinted.length >= 3) {
     const h0 = tinted[0].h, ls = tinted.map(x => x.l);
     if (tinted.every(x => hueDiff(x.h, h0) < 35) && Math.max(...ls) - Math.min(...ls) >= 18 && Math.max(...chs) - Math.min(...chs) <= 22) {
-      score += 8; label = '톤온톤 (' + its.find(i => hslT(i)?.s > 12).color + ' 계열)';
+      score += 3; label = '톤온톤 (' + its.find(i => hslT(i)?.s > 12).color + ' 계열)';   // v2.80 C1 +8 → +3 (C0 측정: 별로에 3배 더 붙던 가산)
       notes.push('같은 계열 색을 밝기만 다르게 써서 세련돼 보여요');
     }
   }
@@ -2631,7 +2631,8 @@ function grMatIt(it) {
 const grUFit = it => !it ? null : fitN(it) >= 4 ? 'over' : fitN(it) <= 2 ? 'slim' : 'reg';
 const grCol = c => { if (!c) return null; const k = LK_ALIAS[c] || c, g = LK_NEAR.find(g => g.includes(k) || g.includes(layerKey(k))); return g ? g[0] : layerKey(k) || k; };
 const grFitTxt = t => /와이드|오버|루즈|벌룬|배기/.test(t) ? 'wide' : /슬림|스키니|테이퍼드/.test(t) ? 'slim' : /스트레이트|일자|레귤러/.test(t) ? 'reg' : null;
-const grFitIt = b => { const m = (b.memo || '') + ' ' + (b.sub || ''); return grFitTxt(m) || (fitN(b) >= 4 ? 'wide' : fitN(b) <= 2 ? 'slim' : 'reg'); };
+const FD_GR = { loose_straight: 'reg', straight: 'reg', wide: 'wide', tapered: 'slim' };   // v2.80 P1 세부 핏을 메모보다 먼저 (사용자 12-19: 루즈 스트레이트는 눈으로 레귤러)
+const grFitIt = b => { if (FD_GR[b.fitDetail]) return FD_GR[b.fitDetail]; const m = (b.memo || '') + ' ' + (b.sub || ''); return grFitTxt(m) || (fitN(b) >= 4 ? 'wide' : fitN(b) <= 2 ? 'slim' : 'reg'); };
 const grLenTxt = t => /롱/.test(t) ? 'long' : /숏|크롭/.test(t) ? 'crop' : /하프/.test(t) ? 'regular' : null;
 function grFeat(f) {   // f = { ok, oc, ol, tk, tc, bc, bf, sk, n } → 짝 목록
   const out = [];
@@ -2656,6 +2657,7 @@ function grOfLook(r) {
     if (o?.len) f.ol = o.len; if (T.b?.fit) f.bf = T.b.fit;
     f.uf = up?.fit && up.fit !== 'wide' ? up.fit : null; f.um = grMatTag(up, 'u'); f.tm = o ? grMatTag(T.t || T.i, 'u') : null; f.bm = grMatTag(T.b, 'b');
     f.con = r.tags.con || null; f.sil = r.tags.sil || null; }
+  const hb = r.tags?.h?.a?.bFit; if (['reg', 'wide', 'slim'].includes(hb)) f.bf = hb;   // v2.80 P1 직접 확인한 사진은 사람 답 바지 핏
   return f;
 }
 function grOfCombo(c) {
@@ -6302,7 +6304,8 @@ async function renderInspo() {
       const ws = wearStats(), hasO = L.filter(r => r.tags.p?.o), open = hasO.filter(r => (r.tags.w || []).includes('열고')).length;
       const row = (h, arr, map) => '<div class="small"><b>' + h + '</b> ' + arr.slice(0, 3).map(([k, n]) => esc(map ? map[k] || k : k) + ' ' + n + '/' + L.length).join(' · ') + (arr.unknown ? ' <span class="muted">· 모름 ' + arr.unknown + '</span>' : '') + '</div>';
       return '<div class="sec">사진 ' + L.length + '장을 직접 보고 읽은 것 <span class="muted" style="font-weight:400">(같은 사진·상품 사진 뺌)</span></div>' +
-        row('실루엣', cnt(t => t.sil), SIL) + row('위아래 밝기', cnt(t => t.con), CON) + row('바지 핏', cnt(t => t.p?.b?.fit), GR_FIT) + row('겉옷 기장', cnt(t => t.p?.o?.len), GR_LEN) + row('신발', cnt(t => t.p?.s?.k)) +
+        (() => { const HS = Object.fromEntries(TC_Q.find(q => q[0] === 'sil')[2]), m = {}; let ok = 0; for (const r of L) { const v = r.tags.h?.a?.sil; if (v && v !== 'unk') { m[v] = (m[v] || 0) + 1; ok++; } }   // v2.80 P4 AI 실루엣 대신 직접 확인한 답만
+        return '<div class="small"><b>실루엣</b> ' + (ok ? Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => esc(HS[k] || k) + ' ' + n).join(' · ') + ' <span class="muted">(확인한 ' + ok + '장 기준 · 미확인 ' + (L.length - ok) + '장)</span>' : '<span class="muted">아직 확인한 사진이 없어요 (미확인 ' + L.length + '장)</span>') + '</div>'; })() + row('위아래 밝기', cnt(t => t.con), CON) + row('바지 핏', cnt(t => t.p?.b?.fit), GR_FIT) + row('겉옷 기장', cnt(t => t.p?.o?.len), GR_LEN) + row('신발', cnt(t => t.p?.s?.k)) +
         '<div class="small"><b>입는 법</b> 겉옷은 앞을 열고 ' + open + '/' + hasO.length + (ws.collar?.n ? ' · 니트 안 셔츠는 카라 꺼내기 ' + ws.collar.k + '/' + ws.collar.n : '') + '</div>'; })() +
     (() => { const g = grammarTop(8), G = grammar(); if (!g.length) return '';   // v2.45
       return '<div class="sec">사진 ' + G.N + '장에서 센 짝 · 추천 점수에 들어가요</div><div class="tips">' + g.map(x => '<span class="tag">' + esc(grLabel(x.ty, x.a, x.b)) + ' ' + x.nab + '</span>').join('') + '</div><div class="small muted" style="margin-top:4px">숫자는 그 짝이 나온 사진 수예요 (♥는 2장). 둘 다 흔한데 같이는 안 나오는 짝은 감점해요</div>'; })() +
