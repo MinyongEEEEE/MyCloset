@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.70</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.71</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -6490,6 +6490,11 @@ async function importUpdate(d) {
     const all = likesAll(), key = l => [l.o, l.mid, l.t, l.in, l.b].map(v => v || '').join('|');
     for (const l of d.likes) if (l && by[l.t] && by[l.b] && !all.some(x => key(x) === key(l))) { all.push({ date: todayStr(), at: Date.now(), o: '', mid: '', in: '', s: '', look: null, feel: 1, ...l }); n.likes = (n.likes || 0) + 1; }
     ls.set('likes', all.slice(-200)); computeLearn(); }
+  if (Array.isArray(d.outfits) && d.outfits.length) {   // v2.71 대화에서 정한 코디를 코디북에 넣기 (같은 조합은 한 번만)
+    const have = await dbAll('outfits'), key = o => ['o', 'mid', 't', 'in', 'u', 'b'].map(k => o[k] || '').join('|');
+    for (const o0 of d.outfits) { if (!o0 || !by[o0.t] || !by[o0.b]) continue; const o = normTeeIds({ o: null, mid: null, in: null, u: null, noU: false, ai: null, tie: null, tieHow: null, s: null, bag: null, acc: [], why: '', ...o0, id: uid(), at: Date.now() });
+      if (have.some(x => key(x) === key(o))) continue; await dbPut('outfits', o); have.push(o); n.outfits = (n.outfits || 0) + 1; }
+    state.outfits = await dbAll('outfits'); }
   if (d.picks && Array.isArray(d.picks.list) && d.picks.list.length && d.picks.date) {
     const plans = ls.get('plans', {}), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
     plans[d.picks.date] = { key, picks: d.picks.list.slice(0, 3).map(r => ({ ...r, ai: r.ai ? { ...r.ai, by: 'claude' } : null })), at: d.at || Date.now(), ver: ALGO_VER, ai: true, claude: true, compare: String(d.picks.compare || '').slice(0, 400) };
@@ -6530,7 +6535,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
