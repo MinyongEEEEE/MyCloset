@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.76</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.77</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -4369,12 +4369,15 @@ function sockFor(c) {
 }
 const sockOf = c => c.sock ? { color: c.sock, why: '직접 고른 양말', mine: true } : sockFor(c);
 const sockHex = name => colorOf(name)[1];
-const sockSvg = (hex, cls = '') => '<svg class="sock ' + cls + '" viewBox="0 0 40 60" aria-hidden="true"><path d="M11 3h17v30c0 2 1 3.5 3 4.5l5 2.5c4.5 2.3 4 10-1.2 11.6L20 56c-7 2-13-2.5-12-9.5L11 36z" fill="' + hex + '" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/><path d="M11 9h17" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/></svg>';
+// v2.77 🧦 모양: 두 짝 겹침, 목은 무지로 살짝 진하게
+const SOCK_LEG = 'M12 4h14v28c0 2 1.5 3.5 3.5 4l5 1.3c3.5 1 5.5 4 4.8 7.3-.7 3.2-3.5 5.4-7 5.4H19c-4.4 0-7-3-7-7.5z';
+const sockOne = (hex, sh) => '<path d="' + SOCK_LEG + '" fill="' + hex + '" stroke="rgba(0,0,0,.3)" stroke-width="1.1" stroke-linejoin="round"/><path d="M12 4h14v8H12z" fill="rgba(0,0,0,.14)"/>' + (sh ? '<path d="' + SOCK_LEG + '" fill="rgba(0,0,0,' + sh + ')"/>' : '');
+const sockSvg = (hex, cls = '') => '<svg class="sock ' + cls + '" viewBox="-2 -2 46 62" style="overflow:visible" aria-hidden="true"><g transform="translate(-8 -1) rotate(-22 22 30) scale(.9)">' + sockOne(hex, .18) + '</g><g transform="translate(-1 3) rotate(-14 22 30) scale(.9)">' + sockOne(hex, 0) + '</g></svg>';
 const SLOT_TAG = { o: 'OUTER', mid: 'LAYER', t: 'TOP', in: 'INNER', u: 'UNDER', tie: 'TIE', b: 'BOTTOM', s: 'SHOES', bag: 'BAG', acc: 'ACC' };
 function boardView(c, main = false) {
   const bg = boardBg(c), dark = lum(bg) < .45;
   const cells = boardCells(c);
-  const tag = main && cells.length <= 9;
+  const tag = false;   // v2.77 사용자 요청: 오늘 탭 사진 위 OUTER·TOP 같은 글자 없앰 (사진이 그 칸을 다 씀)
   const img = ({ slot, it, x, y, w, h }) => {
     const top = tag ? y + 4.2 : y, hh = tag ? h - 4.2 : h;
     const st = 'left:' + x + '%;top:' + top + '%;width:' + w + '%;height:' + Math.max(4, hh) + '%;';
@@ -6647,13 +6650,13 @@ async function importUpdate(d) {
   if (d.profile && typeof d.profile === 'object' && d.profile.name && d.profile.layering) { const old = inspoProfile() || {}; ls.set('inspo', { ...d.profile, missing: Array.isArray(d.profile.missing) ? d.profile.missing : old.missing || [], by: 'claude' }); np = true; }
   if (Array.isArray(d.inspoDel) && d.inspoDel.length) n.inspoDel = await deleteInspo(d.inspoDel);   // v2.72 → v2.73 공통 지우기
   if (Array.isArray(d.skipFix) && d.skipFix.length) {   // v2.73 E1-d 메모 보강: 기록 시각으로 정확히 한 건, 원래 값 보관, 두 번 넣어도 한 번만
-    const sk = skipsAll(), R7 = ['o', 'mid', 't', 'in', 'u', 'b', 's'], okR = x => !!PICK_LABEL[x];
-    for (const f of d.skipFix) { const k = f && sk.find(x => x.at === f.at); if (!k) { n.fixMiss = (n.fixMiss || 0) + 1; continue; } if (k.fix) continue;
+    const sk = skipsAll(), sl = ls.get('skipLog', []), R7 = ['o', 'mid', 't', 'in', 'u', 'b', 's'], okR = x => !!PICK_LABEL[x]; let nSl = 0;   // v2.77 새로고침 기록(skipLog)도 고침
+    for (const f of d.skipFix) { let k = f && sk.find(x => x.at === f.at); if (!k && f) { k = sl.find(x => x.at === f.at); if (k && !k.fix) nSl++; } if (!k) { n.fixMiss = (n.fixMiss || 0) + 1; continue; } if (k.fix) continue;
       const orig = { reasons: [...(k.reasons || [])], culprits: [...(k.culprits || [])] };
       const r = Array.isArray(f.setReasons) ? f.setReasons.filter(okR) : [...orig.reasons]; for (const x of f.addReasons || []) if (okR(x) && !r.includes(x)) r.push(x);
-      const cu = [...orig.culprits]; for (const id of f.addCulprits || []) if (R7.some(z => k[z] === id) && !cu.includes(id)) cu.push(id);
+      const cu = [...orig.culprits]; for (const id of f.addCulprits || []) if (R7.some(z => k[z] === id || (k.picks || []).some(q => q[z] === id)) && !cu.includes(id)) cu.push(id);   // v2.77 새로고침 기록은 picks 안에서 찾음
       k.reasons = r; k.culprits = cu; k.fix = { by: 'claude', at: Date.now(), orig, note: f.note || '' }; n.skipFix = (n.skipFix || 0) + 1; }
-    if (n.skipFix) { ls.set('skips', sk); computeLearn(); } }
+    if (n.skipFix) { ls.set('skips', sk); if (nSl) ls.set('skipLog', sl); computeLearn(); } }
   if (d.inspoDup && typeof d.inspoDup === 'object') { for (const r of await dbAll('inspo')) { const v = d.inspoDup[r.id] || null; if ((r.dup || null) !== v) { if (v) r.dup = v; else delete r.dup; await dbPut('inspo', r); } if (v) nd++; } }
   let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
   if (d.inspoNotes && typeof d.inspoNotes === 'object') { const all = await dbAll('inspo');
