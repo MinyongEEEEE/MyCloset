@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.69</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.70</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -1920,7 +1920,7 @@ function computeLearn() {
         if (r.includes('color')) addSet(colS, pairKey(t.color, b.color), t.id + '|' + b.id);
         if (r.includes('fit')) addSet(fitS, fitN(t) + '|' + fitN(b), t.id + '|' + b.id);
       }
-      if (r.includes('shoes') || r.includes('fabric')) L.itemBad[id] = (L.itemBad[id] || 0) + wItem;
+      if (r.includes('shoes') || r.includes('fabric') || r.includes('fit')) L.itemBad[id] = (L.itemBad[id] || 0) + wItem;   // v2.70 핏도 그 옷 자체 (사용자 12-19)
     }
     return true;
   };
@@ -4008,7 +4008,8 @@ function teeScore(tee, base, c, wd) {
   } else why.push('터틀넥이라 티는 가려져요');
   if (wd && wd.feel <= 10 && tee.sub === '긴팔티') { p -= wd.feel <= 5 ? 1.6 : 1; why.push(wd.feel <= 5 ? '한겨울이라 긴팔티로 보온을 더했어요' : '쌀쌀해서 속에 긴팔티를 받쳤어요'); }   // v2.22 긴팔 속티 더 자주
   if (daysSince(tee.lastWorn) <= 1) p += 0.8;
-  p += cpWith(learn(), tee, [c.o, c.mid, c.t, c.in, c.b, c.s]) || 0;   // v2.68 E1 범인 짝 (2번이면 pickUnderTee에서 이미 뺌)
+  p += cpWith(learn(), tee, [c.o, c.mid, c.t, c.in, c.b, c.s]) || 0;
+  p += (learn().itemBad?.[tee.id] || 0) * 2.5;   // v2.70 속티도 별로라고 한 옷 감점 (조합 점수와 같은 크기)   // v2.68 E1 범인 짝 (2번이면 pickUnderTee에서 이미 뺌)
   return { p: p + Math.random() * 0.3, why };
 }
 function pickUnderTee(c, wd, exceptId) {
@@ -6485,6 +6486,10 @@ async function importUpdate(d) {
     const sk = skipsAll(), key = k => [k.o, k.mid, k.t, k.in, k.b].map(v => v || '').join('|');
     for (const k of d.skips) if (k && by[k.t] && by[k.b] && !sk.some(x => key(x) === key(k))) { sk.push({ date: todayStr(), at: Date.now(), o: '', mid: '', in: '', u: '', s: '', reasons: [], culprits: [], note: '', ...k }); n.skips = (n.skips || 0) + 1; }
     ls.set('skips', sk.slice(-150)); computeLearn(); }
+  if (Array.isArray(d.likes) && d.likes.length) {   // v2.70 대화에서 좋아한다고 한 조합을 업데이트 파일로 받기 (같은 조합은 한 번만)
+    const all = likesAll(), key = l => [l.o, l.mid, l.t, l.in, l.b].map(v => v || '').join('|');
+    for (const l of d.likes) if (l && by[l.t] && by[l.b] && !all.some(x => key(x) === key(l))) { all.push({ date: todayStr(), at: Date.now(), o: '', mid: '', in: '', s: '', look: null, feel: 1, ...l }); n.likes = (n.likes || 0) + 1; }
+    ls.set('likes', all.slice(-200)); computeLearn(); }
   if (d.picks && Array.isArray(d.picks.list) && d.picks.list.length && d.picks.date) {
     const plans = ls.get('plans', {}), key = (state.sit || '') + '|' + (state.useInspo ? 1 : 0);
     plans[d.picks.date] = { key, picks: d.picks.list.slice(0, 3).map(r => ({ ...r, ai: r.ai ? { ...r.ai, by: 'claude' } : null })), at: d.at || Date.now(), ver: ALGO_VER, ai: true, claude: true, compare: String(d.picks.compare || '').slice(0, 400) };
@@ -6525,7 +6530,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
