@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.75</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.76</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -638,6 +638,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <div class="field"><span class="lab" id="fbItemLab">특히 문제였던 아이템 (선택)</span><div class="pick" id="fbItems"></div></div>
   </div>
   <div class="field"><label for="fbNote">메모 (선택)</label><input type="text" id="fbNote" placeholder="예: 브이넥이 너무 깊게 파여서 고민돼요"><div class="small muted" style="margin-top:4px">문제였던 아이템을 골랐으면 이 메모가 그 옷의 코멘트로도 남아요</div></div>
+  <div id="memoAI" class="stack" style="gap:8px"></div>   <!-- v2.76 메모 AI 분석 -->
   <div class="row"><button class="btn danger" id="fbClear">피드백 지우기</button><button class="btn pri" id="fbSave">저장</button></div>
 </div></div>
 
@@ -4932,7 +4933,7 @@ function renderFbBanner() {
 }
 let fbMode = 'log', fbPick = null;
 function fbSheetMode(m) {
-  fbMode = m;
+  fbMode = m; memoS = null; if ($('memoAI')) $('memoAI').innerHTML = '';   // v2.76 메모 분석 상태는 시트마다 새로
   $('fbRate').style.display = m === 'pick' || m === 'refresh' ? 'none' : '';
   $('fbReasonLab').textContent = m === 'pick' ? '어디가 별로예요? (여러 개 가능)' : '뭐가 이상했어요? (여러 개 가능)';
   $('fbItemLab').textContent = m === 'pick' ? '걸리는 옷 (선택)' : '특히 문제였던 아이템 (선택)';
@@ -5021,6 +5022,83 @@ function toggleLike(c) {
   ls.set('likes', all.slice(-200)); computeLearn(); renderOutfit();
   toast(j >= 0 ? '좋아요를 취소했어요' : '좋아요! 이런 조합을 조금 더 자주 보여드릴게요');
 }
+/* v2.76 메모 AI 분석 (GPT·사용자 12-19). AI는 기존 이유 칩과 범인 옷 입력을 채워주는 보조 단계일 뿐
+   - 'AI 분석'을 눌렀을 때만 호출. 결과는 칩 목록 안의 이유, 그 코디의 옷, 메모 안의 근거 구절만 남김 (코드에서 다시 거름)
+   - '반영'은 화면의 칩·범인 선택만 채움. 기존 저장 버튼을 눌러야 기록에 들어가고 학습됨. 닫으면 아무것도 안 남음
+   - 일반 취향(prefs)은 기록에만 남기고 점수에는 안 씀. 사용자가 체크한 것만 confirmed: true
+   - 같은 메모는 다시 부르지 않고 저장된 결과를 보여줌. 호출 실패·잘못된 응답이면 화면만 안내하고 아무것도 안 바꿈 */
+let memoS = null;
+const MEMO_PREFS = [['longTop', '긴 상의가 별로'], ['dropShoulder', '과한 드롭 숄더가 별로'], ['tight', '타이트한 핏이 별로'], ['other', '기타 취향']];
+const memoHash = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0; return 'm' + (h >>> 0).toString(36) + t.length; };
+const memoNorm = t => (t || '').replace(/\s+/g, ' ').trim();
+const MEMO_TOOL = { name: 'memo_to_feedback', description: '사용자 메모에서 이 코디의 별로인 이유, 문제였던 옷, 일반적인 취향을 근거 구절과 함께 뽑는다', input_schema: { type: 'object', properties: {
+  unclear: { type: 'boolean', description: '메모만으로 이유를 정할 수 없으면 true. 이때 나머지는 비움' },
+  reasons: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, quote: { type: 'string', description: '메모에 그대로 있는 근거 구절' } }, required: ['key', 'quote'] } },
+  culprits: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, quote: { type: 'string' } }, required: ['id', 'quote'] } },
+  prefs: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: MEMO_PREFS.map(x => x[0]) }, text: { type: 'string', description: '짧은 취향 문장' }, quote: { type: 'string' }, ids: { type: 'array', items: { type: 'string' } } }, required: ['kind', 'text', 'quote'] } } },
+  required: ['unclear', 'reasons', 'culprits', 'prefs'] } };
+const memoReasonList = () => (memoS?.mode === 'pick' ? PICK_REASONS : FB_REASONS.filter(([k]) => useSits() || k !== 'sit'));
+function memoValidate(v, note) {
+  const n = memoNorm(note), inNote = q => !!q && n.includes(memoNorm(q)), keys = new Set(memoReasonList().map(x => x[0])), ids = new Set((memoS?.its || []).map(x => x.it.id));
+  if (!v || typeof v !== 'object' || v.unclear) return { unclear: true, reasons: [], culprits: [], prefs: [] };
+  const uniq = (arr, f) => { const seen = new Set(); return arr.filter(x => { const k = f(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const reasons = uniq((Array.isArray(v.reasons) ? v.reasons : []).filter(r => keys.has(r?.key) && inNote(r.quote)), r => r.key);
+  const culprits = uniq((Array.isArray(v.culprits) ? v.culprits : []).filter(c => ids.has(c?.id) && inNote(c.quote)), c => c.id);
+  const prefs = uniq((Array.isArray(v.prefs) ? v.prefs : []).filter(p => MEMO_PREFS.some(x => x[0] === p?.kind) && inNote(p.quote)).map(p => ({ kind: p.kind, text: String(p.text || '').slice(0, 60), quote: p.quote, ids: (Array.isArray(p.ids) ? p.ids : []).filter(id => ids.has(id)) })), p => p.kind + p.quote);
+  return { unclear: !reasons.length && !culprits.length && !prefs.length, reasons, culprits, prefs };
+}
+async function memoAnalyze(force) {
+  const note = $('fbNote').value.trim(); if (!note) { toast('메모를 먼저 써 주세요'); return; }
+  const h = memoHash(memoNorm(note)), pv = memoS.prev;
+  const cached = memoS.res?.hash === h ? memoS.res : pv?.hash === h ? { hash: pv.hash, at: pv.at, model: pv.model, note: pv.note, unclear: false, reasons: pv.sug?.reasons || [], culprits: pv.sug?.culprits || [], prefs: (pv.prefs || []).map(({ confirmed, ...x }) => x) } : null;
+  if (cached && !force) { if (cached !== memoS.res) { memoS.res = cached; memoS.sel = Object.fromEntries((pv.prefs || []).map((x, i) => ['p:' + i, !!x.confirmed])); } renderMemoAI(); return; }
+  memoS.busy = true; renderMemoAI();
+  try {
+    const list = memoReasonList().map(([k, v]) => k + ': ' + v).join('\n'), its = memoS.its.map(({ role, it }) => it.id + ' | ' + role + ' | ' + it.color + ' ' + it.sub + ' | 핏 ' + (it.fit || '?') + ' | 기장 ' + (it.length || '?')).join('\n');
+    const system = '너는 옷 코디 앱의 피드백 정리 도우미야. 사용자가 쓴 메모만 근거로, 정해진 이유 목록과 이 코디의 옷 목록 안에서만 골라. 메모에 근거가 없으면 절대 만들지 마. "별로", "그냥"처럼 이유가 없는 메모는 unclear: true. 이 코디에 대한 불만은 reasons/culprits에, 다른 옷에도 해당하는 일반 취향(예: 긴 상의가 싫다)은 prefs에 따로 넣어. quote는 메모의 글자를 그대로 옮겨.';
+    const v = await callClaude({ system, tool: MEMO_TOOL, maxTokens: 700, content: [{ type: 'text', text: '이유 목록 (key: 이름)\n' + list + '\n\n이 코디의 옷 (id | 역할 | 이름 | 핏 | 기장)\n' + its + '\n\n메모\n' + note }] });
+    const r = memoValidate(v, note);
+    memoS.res = { hash: h, at: Date.now(), model: aiModel(), note, ...r }; memoS.sel = {};
+  } catch (e) { toast('AI 분석을 못 했어요. ' + (e?.message || '')); }   // 실패하면 아무것도 안 바뀜
+  memoS.busy = false; renderMemoAI();
+}
+function memoApply() {
+  const r = memoS?.res; if (!r) return;
+  const on = k => memoChk(k);
+  for (const x of r.reasons) if (on('r:' + x.key) && !fbDraft.reasons.includes(x.key)) fbDraft.reasons.push(x.key);
+  for (const x of r.culprits) if (on('c:' + x.id) && !fbDraft.culprits.includes(x.id)) fbDraft.culprits.push(x.id);
+  memoS.pending = { hash: r.hash, at: r.at, model: r.model, note: r.note, sug: { reasons: r.reasons, culprits: r.culprits }, prefs: r.prefs.map((p, i) => ({ ...p, confirmed: on('p:' + i) })) };
+  drawFb(); renderMemoAI(); toast('칩과 옷을 채웠어요. 저장을 눌러야 반영돼요');
+}
+// 저장할 때 붙일 값: 지금 메모로 '반영'까지 한 분석만. 아니면 메모가 그대로일 때 예전 기록 유지
+function memoRecord(note, prev) {
+  const p = memoS?.pending, h = memoHash(memoNorm(note || ''));
+  if (p && p.hash === h) return { memoAI: { hash: p.hash, at: p.at, model: p.model, note: p.note, sug: p.sug, prefs: p.prefs } };
+  if (prev && prev.hash === h) return { memoAI: prev };
+  return {};
+}
+const memoChk = k => { const v = memoS?.sel?.[k]; return v === undefined ? !k.startsWith('p:') : v; };   // 이유·옷 제안은 기본 체크, 취향은 기본 해제 (사용자가 직접 확인)
+function renderMemoAI() {
+  const box = $('memoAI'); if (!box) return;
+  if (!memoS || !aiKey()) { box.innerHTML = ''; return; }
+  const r = memoS.res, lbl = Object.fromEntries(memoReasonList()), nm = id => { const x = memoS.its.find(z => z.it.id === id); return x ? x.it.color + ' ' + x.it.sub : id; };
+  let h = '<button class="btn" id="memoRun" style="min-height:38px">' + (memoS.busy ? '분석 중…' : r ? 'AI 다시 분석 · 2원 안팎' : 'AI 분석 · 2원 안팎') + '</button>';
+  if (r && !memoS.busy) {
+    if (r.unclear) h += '<div class="small muted">메모만으로는 이유를 정하기 어려워요. 칩을 직접 골라 주세요</div>';
+    else {
+      const row = (k, txt, q, done) => '<label class="small" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" data-m="' + esc(k) + '" ' + (done ? 'disabled' : memoChk(k) ? 'checked' : '') + '><span>' + esc(txt) + (done ? ' (이미 선택됨)' : '') + '<br><span class="muted">"' + esc(q) + '"</span></span></label>';
+      h += '<div class="card stack" style="gap:6px;padding:10px"><div class="small" style="font-weight:600">이 코디에 대한 제안</div>' +
+        r.reasons.map(x => row('r:' + x.key, '이유: ' + (lbl[x.key] || x.key), x.quote, fbDraft.reasons.includes(x.key))).join('') +
+        r.culprits.map(x => row('c:' + x.id, '문제였던 옷: ' + nm(x.id), x.quote, fbDraft.culprits.includes(x.id))).join('') +
+        (r.prefs.length ? '<div class="small" style="font-weight:600;margin-top:4px">일반 취향 (기록만 해요, 추천 점수엔 아직 안 써요)</div>' + r.prefs.map((x, i) => '<label class="small" style="display:flex;gap:6px"><input type="checkbox" data-m="p:' + i + '"' + (memoChk('p:' + i) ? ' checked' : '') + '><span>' + esc(x.text) + '<br><span class="muted">"' + esc(x.quote) + '"</span></span></label>').join('') : '') +
+        '<button class="btn pri" id="memoApply" style="min-height:38px">반영</button></div>';
+    }
+  }
+  box.innerHTML = h;
+  $('memoRun').onclick = () => { if (!memoS.busy) memoAnalyze(!!memoS.res); };
+  if ($('memoApply')) $('memoApply').onclick = memoApply;
+  box.querySelectorAll('input[data-m]').forEach(x => x.onchange = () => { memoS.sel = { ...(memoS.sel || {}), [x.dataset.m]: x.checked }; });   // 다시 그려도 체크 유지
+}
 function openPickFb(k) {
   const c = state.combos[k]; if (!c) return;
   fbSheetMode('pick'); fbLog = null; fbPick = { k, c };
@@ -5031,6 +5109,7 @@ function openPickFb(k) {
   $('fbItems').innerHTML = its.map(i => '<button data-id="' + esc(i.id) + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>').join('');
   $('fbNote').value = ''; $('fbNote').placeholder = '예: 니트 안에 니트는 너무 두꺼워요';
   $('fbClear').style.display = 'none';
+  memoS = { mode: 'pick', its: [['o', c.o], ['mid', c.mid], ['t', c.t], ['in', c.in], ['u', c.u], ['b', c.b], ['s', c.s]].filter(x => x[1]).map(([r, i]) => ({ role: r, it: i })), prev: null }; renderMemoAI();
   drawFb();
   $('fbSheet').classList.add('on');
 }
@@ -5051,7 +5130,7 @@ async function savePickFb() {
   const { k, c } = fbPick, date = todayStr(state.day), note = $('fbNote').value.trim();
   markLookSkip([c]);   // v2.58 이 안의 사진도 넘긴 걸로
   const sk = skipsAll();
-  sk.push({ date, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', u: c.u?.id || '', b: c.b.id, s: c.s?.id || '', reasons: fbDraft.reasons, culprits: fbDraft.culprits, note, feel: dayWeather()?.feel ?? null });
+  sk.push({ date, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', u: c.u?.id || '', b: c.b.id, s: c.s?.id || '', reasons: fbDraft.reasons, culprits: fbDraft.culprits, note, feel: dayWeather()?.feel ?? null, ...memoRecord(note) });
   ls.set('skips', sk.slice(-150));
   if (note && fbDraft.culprits.length) {   // 메모 + 고른 옷 → 그 옷 코멘트 (입고 남긴 메모와 같은 방식)
     for (const id of fbDraft.culprits) { const it = state.items.find(i => i.id === id); if (!it || notesOf(it).some(n => n.date === date && n.text === note)) continue; await addNote(it, note, 'fb', date); await dbPut('items', it); }
@@ -5074,6 +5153,8 @@ function openFb(date, rating) {
   $('fbItems').innerHTML = its.map(i => '<button data-id="' + esc(i.id) + '" aria-label="' + esc(i.color + ' ' + i.sub) + '"><img src="' + pic(i) + '" alt=""></button>').join('');
   $('fbNote').value = fbLog.fb?.note || '';
   $('fbClear').style.display = fbLog.fb ? '' : 'none';
+  { const ro = logRoles(fbLog, by), roleOf = i => ['o', 't', 'in', 'b', 's'].find(r => ro[r]?.id === i.id) || i.cat;
+    memoS = { mode: 'log', its: its.map(i => ({ role: roleOf(i), it: i })), prev: fbLog.fb?.memoAI || null }; renderMemoAI(); }
   drawFb();
   $('fbSheet').classList.add('on');
 }
@@ -5091,6 +5172,7 @@ async function saveFb() {
   const prevNote = fbLog.fb?.note || '', prevFb = fbLog.fb;
   fbLog.fb = { rating: fbDraft.rating, reasons: fbDraft.rating === 'bad' ? fbDraft.reasons : [], culprits: fbDraft.rating === 'bad' ? fbDraft.culprits : [], note: $('fbNote').value.trim(), at: Date.now() };
   /* v2.66 평가 맥락: 새로 생기는 평가에만 저장, 고칠 땐 그대로 이어받음. ctx 없는 예전 평가는 고쳐도 만들지 않음 */
+  { const mr = memoRecord(fbLog.fb.note, prevFb?.memoAI); if (mr.memoAI) fbLog.fb.memoAI = mr.memoAI; }   // v2.76 새 분석을 반영했으면 그것, 아니면 메모가 같을 때 예전 분석 기록 유지
   if (prevFb?.ctx) fbLog.fb.ctx = prevFb.ctx;
   else if (!prevFb) fbLog.fb.ctx = { look: fbLog.combo?.look || null, role: fbLog.combo?.role || null, idsKey: idsKey(fbLog.ids), at: fbLog.fb.at };
   await dbPut('logs', fbLog); state.logs = await dbAll('logs');
@@ -5119,6 +5201,8 @@ function renderLearn() {
     if (out.length) rows.push('같이 안 입히는 옷 짝(두 번 지목): ' + out.map(([k]) => nm(k)).join(', '));
     if (soft.length) rows.push('한 번 지목돼서 약하게 미루는 옷 짝 ' + soft.length + '개'); }   // v2.68 E1
   if (L.badColors.size) rows.push('피하는 색 짝: ' + [...L.badColors].map(k => k.replace('|', '+')).join(', '));
+  { const cnt = {}; for (const r of [...skipsAll().map(k => k.memoAI), ...state.logs.map(l => l.fb?.memoAI)]) for (const p of r?.prefs || []) if (p.confirmed) cnt[p.kind] = (cnt[p.kind] || 0) + 1;   // v2.76 확인한 것만
+    const lb = Object.fromEntries(MEMO_PREFS); if (Object.keys(cnt).length) rows.push('메모에서 확인한 취향 (기록만): ' + Object.entries(cnt).map(([k, n]) => lb[k] + ' ' + n + '번').join(', ')); }
   const fitRows = [...L.badFits].map(k => [k, 1]).concat(ls.get('fitRuleOff', []).map(k => [k, 0]));   // v2.75 W1 규칙별 끄기/켜기
   const bad = Object.keys(L.itemBad).filter(id => by[id]);
   if (bad.length) rows.push('덜 추천하는 아이템: ' + bad.map(id => by[id].color + ' ' + by[id].sub).join(', '));
