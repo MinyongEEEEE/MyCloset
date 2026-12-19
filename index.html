@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.78</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.79</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -6649,6 +6649,9 @@ async function importUpdate(d) {
   }
   let np = false, nd = 0;   // v2.38 Claude가 전부 보고 만든 추구미 정리 + 같은 코디 사진 표시
   if (d.profile && typeof d.profile === 'object' && d.profile.name && d.profile.layering) { const old = inspoProfile() || {}; ls.set('inspo', { ...d.profile, missing: Array.isArray(d.profile.missing) ? d.profile.missing : old.missing || [], by: 'claude' }); np = true; }
+  if (d.tagH && typeof d.tagH === 'object') for (const [id, a0] of Object.entries(d.tagH)) {   // v2.79 대화로 한 태그 확인 (사람 답으로 저장)
+    if (!a0 || typeof a0 !== 'object') continue; const a = {}; for (const [k, , opts] of TC_Q) if (opts.some(([v]) => v === a0[k])) a[k] = a0[k];
+    if (!Object.keys(a).length || !(await dbAll('inspo')).some(x => x.id === id)) continue; await tcSave(id, a); n.tagH = (n.tagH || 0) + 1; }
   if (Array.isArray(d.inspoDel) && d.inspoDel.length) n.inspoDel = await deleteInspo(d.inspoDel);   // v2.72 → v2.73 공통 지우기
   if (Array.isArray(d.skipFix) && d.skipFix.length) {   // v2.73 E1-d 메모 보강: 기록 시각으로 정확히 한 건, 원래 값 보관, 두 번 넣어도 한 번만
     const sk = skipsAll(), sl = ls.get('skipLog', []), R7 = ['o', 'mid', 't', 'in', 'u', 'b', 's'], okR = x => !!PICK_LABEL[x]; let nSl = 0;   // v2.77 새로고침 기록(skipLog)도 고침
@@ -6693,7 +6696,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.tagH ? '태그 확인 ' + n.tagH + '장' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
