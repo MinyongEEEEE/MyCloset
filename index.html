@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.81</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.82</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -3016,6 +3016,15 @@ function altCands(r, tp, p, list, rank, n) {
     tm ? (grMatIt(i) === tm || (KN.includes(tm) && KN.includes(grMatIt(i))) ? 0 : 1) : 0, /^#[0-9a-f]{6}$/i.test(ph) && itemHex(i) ? dE(ph, itemHex(i)) : 99, rank(i)];
   return list.map(i => [i, key(i)]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[1][2] - b[1][2] || a[1][3] - b[1][3]).slice(0, n).map(z => z[0]);
 }
+/* v2.82 스타일 규칙 점검 결과 (좋았던 34 vs 별로 50, 학습 비움): 좋은 코디를 더 깎거나 별로 코디를 더 밀어주던 규칙만 면제
+   - 안 아우터 겹쳐 입기 감점 (좋았던 쪽이 더 많이 받음), 추구미 스타일 규칙(lookRules) 감점, 취향 감점(tastePenalty: 무드·질감)
+   - 날씨·두께, 최근 착용, 별로 학습, 원단감, 레이어 점수(layerScore)는 그대로 */
+function mineExempt(c) {
+  const its = { o: c.o, mid: c.mid, t: c.t, in: c.in, b: c.b, s: c.s };
+  let ex = Math.max(0, lookRules(its).p) + Math.max(0, tastePenalty({ ...its, ce: c.ce || colorEval([c.o, c.mid, c.t, c.in, c.b, c.s]) }));
+  if (c.mid) { ex += 1.8 - (ls.get('likeLayer', false) ? 1 : 0); if (c.in) ex += 3; if (fitN(c.mid) > fitN(c.o)) ex += 2; if (lenOf(c.mid) === 'long' && lenOf(c.o) !== 'long') ex += 1.5; if (c.t.sub === '후드티') ex += 2; }
+  return ex;
+}
 function recreate(r, x, botC, shoeOpts, alt) {
   const tp = r.parts.filter(p => !LK_LOW[p.kind] && p.kind !== 'tie'), low = r.parts.filter(p => LK_LOW[p.kind]);
   if (!tp.length || tp.length > 3) return null;
@@ -3037,7 +3046,8 @@ function recreate(r, x, botC, shoeOpts, alt) {
     const c = comboScore(x, t, inn, b, o, sh, mid); if (!c) return null;
     const m = lookMatch(c, r, alt); if (!m || m.v < .6) return null;
     if (alt) { if (m.alt.length !== 1) return null; c.look = r; const st = altStyleOf(c, r); if (!st || st.v < .6) return null; c.altSt = st; c.altCh = m.alt; c.role = 'colorAlt'; }   // v2.65 정확히 1벌 + 색 말고 0.6 이상
-    c.look = r; c.lsim = m.v; c.lkey = c.score - 8 * m.v; return c; };
+    if (r.mine && !alt) { const ex = mineExempt(c); if (ex > 0) { c.score -= ex; c.exempt = +ex.toFixed(2); } }   // v2.82 내가 좋다고 확인한 코디(코디북·좋았던 착장)는 좋은 코디를 잘못 깎던 스타일 감점 면제
+    c.look = r; c.lsim = m.v; c.lkey = c.score - 8 * m.v - (r.sub === '코디북' ? 1 : 0); return c; };
   for (const st of sets.slice(0, 12)) {
     const tops = st.filter(i => i.cat === 'top'), outs = st.filter(i => i.cat === 'outer');
     if (!tops.length || tops.length > 2 || outs.length > 2) continue;
@@ -3057,6 +3067,8 @@ function recreate(r, x, botC, shoeOpts, alt) {
 // v2.40 새로고침 = "이건 아니에요" 신호. 오늘 넘긴 옷·사진은 다음 새로고침에서 확실히 뒤로, 기록은 밤 백업 때 Claude가 분석
 function seenToday() { const d = todayStr(state.day), s0 = ls.get('seen', null); return s0 && s0.d === d ? s0 : { d, ids: {}, looks: [] }; }
 function noteSkip(combos, fb) {
+  const liked = (combos || []).filter(c => likedNow(c));
+  if (liked.length) { const s0 = seenToday(), k = s0.likedTB || []; for (const c of liked) { const key = c.t.id + '|' + c.b.id; if (!k.includes(key)) k.push(key); } s0.likedTB = k; ls.set('seen', s0); }   // v2.82 본 좋아요 코디는 오늘만 다시 안 나오게 (상의+바지 짝, 오늘 하루)
   combos = (combos || []).filter(c => !likedNow(c));   // v2.81 좋아요 누른 안은 넘긴 기록(오늘 넘긴 옷, 자주 넘긴 옷, 넘긴 사진)에서 뺌
   if (!combos.length) return;
   markLookSkip(combos);   // v2.58
@@ -3247,7 +3259,7 @@ function makeCtx(avoid = []) {
         if (r.t && r.b) { const pk = 'P' + r.t + '|' + r.b; recent[pk] = (recent[pk] || 0) + 1.6 * w; }   // 같은 위아래 짝
         if (r.o && r.t) { const qk = 'Q' + r.o + '|' + r.t; recent[qk] = (recent[qk] || 0) + 1.2 * w; } });   // 같은 겉옷 + 상의   // 같은 위아래 짝   // 겉 코트는 매일 같아도 됨 (사용자)
   }
-  return { wd, L, band, outerRule, avoid, week, recent, seen: seenToday().ids, skipPen: skipPenalty(), tops: by('top'), bottoms: by('bottom'), outers: by('outer'), shoes };
+  return { wd, L, band, outerRule, avoid, week, recent, seen: seenToday().ids, seenTB: new Set(seenToday().likedTB || []), skipPen: skipPenalty(), tops: by('top'), bottoms: by('bottom'), outers: by('outer'), shoes };
 }
 
 // 조합 하나의 점수 (낮을수록 좋음). 별로였던 조합이면 null
@@ -3389,7 +3401,8 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (avoid.includes(t.id)) score += 6;
   if (avoid.includes(b.id)) score += 2;
   if (x.recent) { for (const it of [t, inn, b, o, mid, s]) if (it && x.recent[it.id]) score += Math.min(4, x.recent[it.id]); score += Math.min(2.5, x.recent['P' + t.id + '|' + b.id] || 0) + (o ? Math.min(2, x.recent['Q' + o.id + '|' + t.id] || 0) : 0); }   // v2.28 어제·그제 추천 반복 줄이기
-  if (x.seen) for (const [it, w] of [[t, 4], [inn, 2], [mid, 1], [b, 2.5], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);   // v2.40 오늘 새로고침으로 넘긴 옷
+  if (x.seen) for (const [it, w] of [[t, 4], [inn, 2], [mid, 1], [b, 2.5], [s, 1]]) if (it && x.seen[it.id]) score += w * Math.min(3, x.seen[it.id]);
+  if (x.seenTB?.has(t.id + '|' + b.id)) score += 6;   // v2.82 오늘 이미 보고 넘긴 좋아요 코디 (오늘만)   // v2.40 오늘 새로고침으로 넘긴 옷
   if (x.skipPen) for (const it of [t, inn, mid, b]) if (it && x.skipPen[it.id]) score += x.skipPen[it.id];   // v2.40 2주 동안 자주 넘긴 옷
   if (L.tired) for (const [it, w] of [[t, 3], [inn, 1.5], [mid, 1.5], [b, 2.5], [s, 1], [o, 1.5]]) if (it && L.tired[it.id]) score += w * Math.min(2, L.tired[it.id]);   // v2.55 '같은 옷만 나와요'
   if (L.vibe) { const v = [o, t, b, s].filter(Boolean).map(i => fabricOf(i).dr), dr = v.reduce((a, c) => a + c, 0) / v.length;   // v2.55 '너무 캐주얼'·'너무 포멀' → 격식 쪽으로 기울기
@@ -3525,8 +3538,10 @@ function buildCombos(avoid = [], A0 = null) {
     const pool2 = hit ? hit[1] : [];
     state.lookRestInfo = { all: recs.length, rest7: recs.length - fresh1.length, rest3: recs.length - fresh2.length, step: hit ? hit[0] : 0, usable: inL(fresh1).length };
     const rp = [];
-    const R = pool2.find(c => c.lsim >= .75 && (!best0 || !clash(best0, c))); if (R) { R.role = 'recreate'; rp.push(R); }
-    const T = pool2.find(c => !rp.includes(c) && rp.every(p => p.look.id !== c.look.id) && (!best0 || !clash(best0, c)) && rp.every(p => !clash(p, c)) && (c.lsim < .75 || c.score <= (best0?.score ?? c.score) + 2));
+    const BK = recs.find(c => c.look.mine && c.look.sub === '코디북' && c.score <= lim && (!best0 || !clash(best0, c)));   // v2.82 날씨가 맞는 코디북 코디가 있으면 3안 중 1안 (오늘 보고 넘긴 건 위에서 빠짐 = 하루 한 번)
+    if (BK) { BK.role = 'recreate'; rp.push(BK); }
+    const R = pool2.find(c => !rp.includes(c) && c.lsim >= .75 && (!best0 || !clash(best0, c)) && rp.every(p => p.look.id !== c.look.id && !clash(p, c))); if (R) { R.role = 'recreate'; rp.push(R); }
+    const T = rp.length < 2 && pool2.find(c => !rp.includes(c) && rp.every(p => p.look.id !== c.look.id) && (!best0 || !clash(best0, c)) && rp.every(p => !clash(p, c)) && (c.lsim < .75 || c.score <= (best0?.score ?? c.score) + 2));
     if (T) { T.role = T.lsim >= .75 ? 'recreate' : 'translate'; rp.push(T); }
     if (rp.length) {
       const reg = picks.filter(p => rp.every(q => diffKey(q) !== diffKey(p) && !(p.in && q.in === p.in)));
