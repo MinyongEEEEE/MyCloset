@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.71</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.72</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2051,7 +2051,17 @@ function cmpFeat(c) {
   return [((c.ce?.score ?? 80) - 80) / 10, ins / 5, dr - 2.8, (fitN(c.t) + fitN(c.b) - 6) / 2, (c.in ? 1 : 0) + (c.mid ? 1 : 0) - .5, c.s && ['구두', '로퍼', '부츠'].includes(c.s.sub) ? 1 : 0].map(v => +v.toFixed(3));
 }
 
-function itemPenalty(it, range, why) {
+/* v2.72 최근 착용 감점 (GPT·사용자 12-19). 역할별로: 상의·바지는 전날 강하게, 아우터는 매일 같은 걸 입어도 자연스러워서 약하게, 신발은 중간
+   - 착용 날짜(lastWorn) 하나만 보므로 같은 착용 기록이 두 번 들어가지 않음. 날이 지나면 저절로 0
+   - 역할이 없는 자리(이너, 안 아우터, 그 외)는 예전 값 그대로 (2일 이내 2, 5일 이내 0.6)
+   - 3~5일 0.6은 예전 값 유지 (GPT 결정 대기). tail=false면 2일까지만 */
+const RECENT_PEN = { t: [5, 2], b: [5, 2], o: [1, .5], s: [1, .5] };   // v2.72 신발은 같은 걸 자주 신어도 자연스러워서 약하게 (사용자 12-19)
+function recentPen(it, role, tail = true) {
+  const ds = daysSince(it?.lastWorn), r = RECENT_PEN[role];
+  if (!r) return ds <= 2 ? 2 : (tail && ds <= 5) ? .6 : 0;
+  return ds <= 1 ? r[0] : ds <= 2 ? r[1] : (tail && ds <= 5) ? .6 : 0;
+}
+function itemPenalty(it, range, why, role) {
   let p = dist(it.warmth, range) * 3;
   const L = learn();
   p += (L.itemBad[it.id] || 0) * 2.5;                                     // 별로라고 한 아이템
@@ -2067,8 +2077,7 @@ function itemPenalty(it, range, why) {
     else if (it.cat === 'outer' && u) p -= 2;
     return p;
   }
-  const ds = daysSince(it.lastWorn);
-  if (ds <= 2) p += 2; else if (ds <= 5) p += 0.6;  // 최근에 입은 옷은 뒤로 (v2.4: 3/1 → 2/0.6)
+  p += recentPen(it, role);                       // 최근에 입은 옷은 뒤로 (v2.4: 3/1 → 2/0.6, v2.72 역할별)
   if (isForgotten(it)) p -= 0.4;                  // 3주 넘게 안 입은 옷은 가끔 꺼내기
   return p;
 }
@@ -2977,7 +2986,7 @@ function recreate(r, x, botC, shoeOpts, alt) {
   const lists = tp.map(p => candFor(p, p === head ? 3 : 2)); if (lists.some(l => !l.length)) return null;
   const bp = low.find(p => p.kind === 'pants' || p.kind === 'denim'), sp = low.find(p => p.kind === 'leather' || p.kind === 'sneaker');
   const bots = bp ? candFor(bp, 2, x.bottoms) : botC.slice(0, 3); if (!bots.length) return null;
-  const heavy = x.outerRule ? x.outers.filter(o => OVER_SUBS.includes(o.sub)).map(o => [o, itemPenalty(o, x.outerRule.range) + rank(o)]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(z => z[0]) : [];
+  const heavy = x.outerRule ? x.outers.filter(o => OVER_SUBS.includes(o.sub)).map(o => [o, itemPenalty(o, x.outerRule.range, 0, 'o') + rank(o)]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(z => z[0]) : [];
   const sets = [[]]; for (const l of lists) { const nx = []; for (const st of sets) for (const i of l) if (!st.includes(i)) nx.push([...st, i]); sets.splice(0, sets.length, ...nx); }
   let best = null;
   const tryOne = (t, inn, b, o, mid, sh) => {   // v2.64 C2-b-1 좋았던 착장은 그대로 다시 입어도 됨 (GPT·사용자 12-14). 너무 자주는 기존 최근 착용 감점이 막음
@@ -3158,9 +3167,9 @@ function layerReason(c) {
   return c.in.sub + ' 위에 ' + josa(c.t.sub, '을', '를') + ' 겹쳐 입어서 목이랑 밑단으로 레이어드가 보여요';
 }
 // 후보 고르기: 종류별 점수가 너무 나쁜 것만 덜어냄
-function shortlist(list, range, k, avoid) {
+function shortlist(list, range, k, avoid, role) {
   if (list.length <= k) return list;
-  return list.map(i => [i, itemPenalty(i, range) + (avoid.includes(i.id) ? 6 : 0) + Math.random() * 1.5]).sort((a, b) => a[1] - b[1]).slice(0, k).map(x => x[0]);
+  return list.map(i => [i, itemPenalty(i, range, 0, role) + (avoid.includes(i.id) ? 6 : 0) + Math.random() * 1.5]).sort((a, b) => a[1] - b[1]).slice(0, k).map(x => x[0]);
 }
 // 오늘 빼기로 고른 옷 (세탁 중 등) — 날짜별
 const exclFor = date => ls.get('excl', {})[date] || [];
@@ -3281,7 +3290,8 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (mid && knitOuter(mid) && t.sub === '두꺼운 니트') return null;
   if (!x.stage1 && o && Number(o.warmth || 2) >= (outerRule ? outerRule.range[1] + 2 : 4)) return null;   // v2.56 그날 아우터 두께보다 2단계 넘게 두꺼우면 X (테스트: 체감 21·27℃에 '따라하기'로 울코트 + 니트가 나옴)
   if (wd.feel >= 22 && [t, inn, mid].some(i => i && Number(i.warmth || 2) >= 3)) return null;   // v2.56 체감 22℃ 넘으면 니트·두꺼운 상의 X   // v2.53 코트 + 가디건 + 두꺼운 니트는 너무 부해요 (가디건은 얇은 니트·셔츠 위에만)      // v2.24 사용자: "반팔셔츠 위에는 니트 안 입어" → 니트 가디건·집업도 마찬가지
-  let score = itemPenalty({ ...t, warmth: layeredWarmth(t, inn) }, band.top, 1) + itemPenalty(b, band.bottom, 1);
+  let score = itemPenalty({ ...t, warmth: layeredWarmth(t, inn) }, band.top, 1, 't') + itemPenalty(b, band.bottom, 1, 'b');
+  if (s && !state.tripUsed) score += recentPen(s, 's', false);   // v2.72 신발도 최근 착용 (예전엔 후보 줄이기에만 들어감)
   if (inn) score += itemPenalty(inn, [1, 5]) + layerScore(t, inn);
   score += cN * 3 + Math.min(6, (L.pairN?.[t.id + '|' + b.id] || 0) * 2.5) + cpP;   // v2.56 한 번 2.5, 두 번 5 (짝 단위)   // v2.68 범인 짝
   if (L.goodPairs.has(t.id + '|' + b.id)) score -= 1.5;
@@ -3290,7 +3300,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (L.badFits.has(fitN(t) + '|' + fitN(b))) score += 2;
   if (L.fabN) { score += Math.min(2, L.fabN[t.id + '|' + b.id] || 0) * 2 + (o ? Math.min(2, L.fabN[o.id + '|' + t.id] || 0) * 2 : 0); if (s) score += Math.min(2, L.shoeN[s.id + '|' + b.id] || 0) * 2.5; }   // v2.56 소재·신발 이유
   if (inn && L.softLayer.has(t.id + '|' + inn.id)) score += 2.5;
-  if (o) score += itemPenalty({ ...o, warmth: outerWarm(o, mid) }, outerRule ? outerRule.range : [1, 2], 1) + outerPref(o, wd);
+  if (o) score += itemPenalty({ ...o, warmth: outerWarm(o, mid) }, outerRule ? outerRule.range : [1, 2], 1, 'o') + outerPref(o, wd);
   if (o && !mid && knitOuter(o) && outerRule && outerRule.range[0] >= 4) score += 2;   // 한겨울에 니트 아우터 하나만은 확실히 피하기
   // 실제 옷장 실험: 추운 날 '긴팔티 안 컬러 반팔티'가 패딩·코트 밑에 매번 나옴 → 간절기용 레이어드라 체감 10℃ 이하에선 감점
   if (inn && t.sub === '긴팔티' && LAYER_TEE.includes(inn.sub) && wd.feel <= 10) score += 2.5;
@@ -3357,10 +3367,10 @@ function buildCombos(avoid = [], A0 = null) {
   const { wd, band, outerRule } = x;
   for (const it of AS) { const listOf = { top: 'tops', bottom: 'bottoms', outer: 'outers', shoes: 'shoes' }[it.cat]; if (listOf && !x[listOf].includes(it)) x[listOf] = [...x[listOf], it]; }
   if (!x.tops.length || !x.bottoms.length) return [];
-  let topC = shortlist(x.tops, [band.top[0] - 1, band.top[1]], 25, avoid), botC = shortlist(x.bottoms, band.bottom, 20, avoid);
-  const outC = outerRule ? shortlist(x.outers, outerRule.range, 14, avoid) : [];
+  let topC = shortlist(x.tops, [band.top[0] - 1, band.top[1]], 25, avoid, 't'), botC = shortlist(x.bottoms, band.bottom, 20, avoid, 'b');
+  const outC = outerRule ? shortlist(x.outers, outerRule.range, 14, avoid, 'o') : [];
   let outerOpts = !outerRule ? [null] : outerRule.need && outC.length ? outC : [null, ...outC];
-  let shoeOpts = x.shoes.length ? shortlist(x.shoes, [1, 5], 8, avoid) : [null];
+  let shoeOpts = x.shoes.length ? shortlist(x.shoes, [1, 5], 8, avoid, 's') : [null];
   if (A?.cat === 'top') topC = [A];
   if (A?.cat === 'bottom') botC = [A];
   // 아우터 선택지 = [겉, 안] 짝. 추운 날엔 겉 아우터 안에 겹쳐 입는 아우터도
@@ -4712,12 +4722,12 @@ function obFill() {
   const c0 = obCombo(ob), { wd, band, outerRule } = x;
   const tops = [];
   if (c0.t) tops.push([c0.t, c0.in]);
-  else for (const t of shortlist(x.tops, [band.top[0] - 1, band.top[1]], 25, [])) for (const inn of innerOptions(t, x.tops, wd)) tops.push([t, inn]);
-  const bots = c0.b ? [c0.b] : shortlist(x.bottoms, band.bottom, 20, []);
+  else for (const t of shortlist(x.tops, [band.top[0] - 1, band.top[1]], 25, [], 't')) for (const inn of innerOptions(t, x.tops, wd)) tops.push([t, inn]);
+  const bots = c0.b ? [c0.b] : shortlist(x.bottoms, band.bottom, 20, [], 'b');
   let oPairs;
   if (c0.o) oPairs = [[c0.o, c0.mid]];
-  else { const outC = outerRule ? shortlist(x.outers, outerRule.range, 14, []) : []; oPairs = (!outerRule ? [null] : outerRule.need && outC.length ? outC : [null, ...outC]).map(o => [o, null]); }
-  const shoes = c0.s ? [c0.s] : x.shoes.length ? shortlist(x.shoes, [1, 5], 8, []) : [null];
+  else { const outC = outerRule ? shortlist(x.outers, outerRule.range, 14, [], 'o') : []; oPairs = (!outerRule ? [null] : outerRule.need && outC.length ? outC : [null, ...outC]).map(o => [o, null]); }
+  const shoes = c0.s ? [c0.s] : x.shoes.length ? shortlist(x.shoes, [1, 5], 8, [], 's') : [null];
   const st1 = [];
   for (const [t, inn] of tops) for (const b of bots) { const r = comboScore(x, t, inn, b, c0.o, null, c0.mid); if (r) st1.push(r); }
   st1.sort((p, q) => p.score - q.score);
@@ -6502,6 +6512,10 @@ async function importUpdate(d) {
   }
   let np = false, nd = 0;   // v2.38 Claude가 전부 보고 만든 추구미 정리 + 같은 코디 사진 표시
   if (d.profile && typeof d.profile === 'object' && d.profile.name && d.profile.layering) { const old = inspoProfile() || {}; ls.set('inspo', { ...d.profile, missing: Array.isArray(d.profile.missing) ? d.profile.missing : old.missing || [], by: 'claude' }); np = true; }
+  if (Array.isArray(d.inspoDel) && d.inspoDel.length) {   // v2.72 사용자가 지우라고 한 추구미 사진 (설정의 사진 지우기와 같은 처리, 없는 id는 무시)
+    const have = new Set((await dbAll('inspo')).map(x => x.id));
+    for (const id of d.inspoDel) if (have.has(id)) { await dbDel('inspo', id); n.inspoDel = (n.inspoDel || 0) + 1; }
+    if (n.inspoDel) { const left = new Set((await dbAll('inspo')).map(x => x.id)); for (const r of await dbAll('inspo')) if (r.dup && !left.has(r.dup)) { delete r.dup; await dbPut('inspo', r); } await loadLiked(); } }
   if (d.inspoDup && typeof d.inspoDup === 'object') { for (const r of await dbAll('inspo')) { const v = d.inspoDup[r.id] || null; if ((r.dup || null) !== v) { if (v) r.dup = v; else delete r.dup; await dbPut('inspo', r); } if (v) nd++; } }
   let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
   if (d.inspoNotes && typeof d.inspoNotes === 'object') { const all = await dbAll('inspo');
@@ -6535,7 +6549,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
