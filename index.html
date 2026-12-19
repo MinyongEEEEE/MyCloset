@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.77</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.78</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2040,6 +2040,7 @@ function computeLearn() {
         if (r.includes('shoes') && q.s) bumpN('shoeN', q.s + '|' + q.b, .5);
       }
       if (r.includes('item') || (cu.length && !r.length)) for (const id of cu) L.itemBad[id] = (L.itemBad[id] || 0) + 0.4;
+      if (r.includes('sit') && e.sit) for (const id of cu) L.badItemSit.add(id + '|' + e.sit);   // v2.78 새로고침: 이 자리에서만 빼는 옷
       if (r.includes('hot')) L.hot += 0.3;
       if (r.includes('cold')) L.cold += 0.3;
     } }
@@ -6651,11 +6652,13 @@ async function importUpdate(d) {
   if (Array.isArray(d.inspoDel) && d.inspoDel.length) n.inspoDel = await deleteInspo(d.inspoDel);   // v2.72 → v2.73 공통 지우기
   if (Array.isArray(d.skipFix) && d.skipFix.length) {   // v2.73 E1-d 메모 보강: 기록 시각으로 정확히 한 건, 원래 값 보관, 두 번 넣어도 한 번만
     const sk = skipsAll(), sl = ls.get('skipLog', []), R7 = ['o', 'mid', 't', 'in', 'u', 'b', 's'], okR = x => !!PICK_LABEL[x]; let nSl = 0;   // v2.77 새로고침 기록(skipLog)도 고침
-    for (const f of d.skipFix) { let k = f && sk.find(x => x.at === f.at); if (!k && f) { k = sl.find(x => x.at === f.at); if (k && !k.fix) nSl++; } if (!k) { n.fixMiss = (n.fixMiss || 0) + 1; continue; } if (k.fix) continue;
-      const orig = { reasons: [...(k.reasons || [])], culprits: [...(k.culprits || [])] };
-      const r = Array.isArray(f.setReasons) ? f.setReasons.filter(okR) : [...orig.reasons]; for (const x of f.addReasons || []) if (okR(x) && !r.includes(x)) r.push(x);
-      const cu = [...orig.culprits]; for (const id of f.addCulprits || []) if (R7.some(z => k[z] === id || (k.picks || []).some(q => q[z] === id)) && !cu.includes(id)) cu.push(id);   // v2.77 새로고침 기록은 picks 안에서 찾음
-      k.reasons = r; k.culprits = cu; k.fix = { by: 'claude', at: Date.now(), orig, note: f.note || '' }; n.skipFix = (n.skipFix || 0) + 1; }
+    for (const f of d.skipFix) { let k = f && sk.find(x => x.at === f.at); if (!k && f) { k = sl.find(x => x.at === f.at); if (k && !k.fix) nSl++; } if (!k) { n.fixMiss = (n.fixMiss || 0) + 1; continue; } if (k.fix && (k.fix.rev || 0) >= (f.rev || 0)) continue;   // v2.78 rev가 더 크면 한 번 더 고침 (원래 값은 처음 것 유지)
+      const orig = k.fix?.orig || { reasons: [...(k.reasons || [])], culprits: [...(k.culprits || [])] }, okR2 = x => okR(x) || (x === 'sit' && !!f.sit);
+      const r = Array.isArray(f.setReasons) ? f.setReasons.filter(okR2) : [...(k.reasons || [])]; for (const x of f.addReasons || []) if (okR2(x) && !r.includes(x)) r.push(x);
+      const cu = Array.isArray(f.setCulprits) ? f.setCulprits.filter(id => R7.some(z => k[z] === id || (k.picks || []).some(q => q[z] === id))) : [...(k.culprits || [])]; for (const id of f.addCulprits || []) if (R7.some(z => k[z] === id || (k.picks || []).some(q => q[z] === id)) && !cu.includes(id)) cu.push(id);   // v2.77 새로고침 기록은 picks 안에서 찾음
+      k.reasons = r; k.culprits = cu; if (f.sit && SITS.includes(f.sit)) k.sit = f.sit;
+      if (Array.isArray(f.prefs) && f.prefs.length) { const m = k.memoAI || { note: k.note || '', sug: null, prefs: [] }, ps = m.prefs || []; for (const q of f.prefs) if (q && q.text && !ps.some(x => x.text === q.text)) ps.push({ kind: MEMO_PREFS.some(([a]) => a === q.kind) ? q.kind : 'other', text: q.text, quote: q.quote || '', ids: q.ids || [], confirmed: true, by: 'claude' }); m.prefs = ps; k.memoAI = m; }   // v2.78 대화로 확인한 취향 (표시만)
+      k.fix = { by: 'claude', at: Date.now(), orig, note: f.note || '', rev: f.rev || 0 }; n.skipFix = (n.skipFix || 0) + 1; }
     if (n.skipFix) { ls.set('skips', sk); if (nSl) ls.set('skipLog', sl); computeLearn(); } }
   if (d.inspoDup && typeof d.inspoDup === 'object') { for (const r of await dbAll('inspo')) { const v = d.inspoDup[r.id] || null; if ((r.dup || null) !== v) { if (v) r.dup = v; else delete r.dup; await dbPut('inspo', r); } if (v) nd++; } }
   let ni = 0;   // v2.37 추구미 사진 설명 (내가 캡처한 사진에 Claude가 단 설명 → 탐나요 닮은 코디 찾기에 씀)
