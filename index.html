@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.82</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.83</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -2078,8 +2078,50 @@ function computeLearn() {
     for (let ep = 0; ep < 40 && E.length; ep++) for (const e of E) { const d = e.fw.map((v, i) => v - (e.fl[i] || 0)), z = d.reduce((a, v, i) => a + v * w[i], 0), g = 1 - 1 / (1 + Math.exp(-z));
       for (let i = 0; i < w.length; i++) w[i] = Math.max(-3, Math.min(3, w[i] + .08 * (g * d[i] - .08 * w[i]))); }
     L.prefW = E.length ? w.map(v => +v.toFixed(3)) : null; L.nCmp = E.length; }
+  { const ip = itemPrefLearn(byL); L.itemPref = ip.pref; L.itemPrefInfo = ip; L.prefProbe = prefProbeOf(ip); if (L.prefProbe) L.itemPref = { ...ip.pref, [L.prefProbe]: 0 }; }   // v2.83 옷별 취향 점수
   state.learn = L;
   return L;
+}
+/* v2.83 옷별 취향 점수 (취향 연구 C′ + 저표본 보정, 사용자 12-20 승인)
+   좋았던 기록: 입은 날 좋았어요 3, 코디북 2.5, 입기 전 좋아요 1.5 (같은 조합 좋아요는 1번만)
+   별로 기록: 입은 날 별로 3, 입기 전 별로 1.5 (이유나 범인 있는 것, '최근에 입음'만 고른 건 제외), 이유나 범인 있는 새로고침의 3안 0.5
+   별로 무게는 범인 옷이 대부분 (1벌이면 100%, 여러 벌이면 80%씩), 같이 있던 옷 10%, 범인을 안 고르면 모든 옷 35%
+   노출 보정: 별로 무게 × √(중간 노출 ÷ 그 옷 노출) (1 넘으면 1). 노출 = 입기 전 별로, 새로고침 3안, 좋아요, 입은 날 기록에 나온 횟수
+   점수 = (좋았던 − 별로) ÷ (좋았던 + 별로 + 3)
+   저표본: 유효 기록(좋았던 기록 / 그 옷이 범인인 별로 / 범인 없는 별로, 같은 조합은 출처가 달라도 1건) 0건 → 0, 1~2건 → 50%, 3건 이상 → 100%
+   comboScore에서 코디에 든 옷 점수 평균 × IP_K 만큼 가산 (1단계·2단계 같은 식, 그 단계에 있는 옷만) */
+const IP_ROLES = ['o', 'mid', 't', 'in', 'u', 'b', 's'], IP_K = 55;
+function itemPrefLearn(by) {
+  const rr = c => { const o = {}; for (const k of IP_ROLES) { const v = c?.[k]; if (typeof v === 'string' && by[v]) o[k] = v; } return o; };
+  const ev = [], ex = {}, seen = new Set(), bump = r => { for (const id of Object.values(r)) ex[id] = (ex[id] || 0) + 1; }, has = r => Object.keys(r).length > 0, cuOf = a => (a || []).filter(c => by[c]);
+  for (const l of state.logs || []) { const r = rr(l.combo || {}); bump(r); const g = { good: 1, bad: -1 }[l.fb?.rating]; if (has(r) && g) ev.push({ sign: g, w: 3, r, cu: cuOf(l.fb.culprits) }); }
+  for (const o of state.outfits || []) { const r = rr(o); if (has(r)) ev.push({ sign: 1, w: 2.5, r, cu: [] }); }
+  for (const l of likesAll()) { const r = rr(l); bump(r); const k = Object.entries(r).sort().join(';'); if (!has(r) || seen.has(k)) continue; seen.add(k); ev.push({ sign: 1, w: 1.5, r, cu: [] }); }
+  for (const e of skipsAll()) { const r = rr(e); bump(r); const rs = e.reasons || [], cu = cuOf(e.culprits); if (!has(r) || !(rs.length || (e.culprits || []).length) || (rs.length === 1 && rs[0] === 'recent')) continue; ev.push({ sign: -1, w: 1.5, r, cu }); }
+  for (const e of ls.get('skipLog', [])) { const cu = cuOf(e.culprits), ok = (e.reasons || []).length || cu.length;
+    for (const p of e.picks || []) { const r = rr(p); bump(r); if (!ok || !has(r)) continue; const ids = Object.values(r); if (cu.length && !cu.some(c => ids.includes(c))) continue; ev.push({ sign: -1, w: .5, r, cu: cu.filter(c => ids.includes(c)) }); } }
+  const P = {}, N = {}, eff = {}, add = (m, i, v) => { m[i] = (m[i] || 0) + v; };
+  for (const e of ev) { const ids = Object.values(e.r), key = Object.entries(e.r).sort().join(';'), cu = e.cu.filter(c => ids.includes(c));
+    for (const i of ids) {
+      if (e.sign > 0) add(P, i, e.w); else add(N, i, cu.length ? e.w * (cu.includes(i) ? (cu.length === 1 ? 1 : .8) : .1) : e.w * .35);
+      if (e.sign > 0 || !cu.length || cu.includes(i)) (eff[i] || (eff[i] = new Set())).add(key); } }
+  const xs = Object.values(ex).filter(v => v > 0).sort((a, b) => a - b), m = xs.length, med = m ? (m % 2 ? xs[(m - 1) / 2] : (xs[m / 2 - 1] + xs[m / 2]) / 2) : 0;
+  const pref = {}, raw = {}, adj = {}, nEff = {};
+  for (const i of new Set([...Object.keys(P), ...Object.keys(N)])) {
+    const p = P[i] || 0, n0 = N[i] || 0, n = n0 * (ex[i] > 0 && med ? Math.min(1, Math.sqrt(med / ex[i])) : 1), ne = eff[i]?.size || 0;
+    raw[i] = (p - n0) / (p + n0 + 3); adj[i] = (p - n) / (p + n + 3); nEff[i] = ne;
+    pref[i] = ne === 0 ? 0 : adj[i] * (ne <= 2 ? .5 : 1); }
+  return { pref, raw, adj, nEff, ex, med, nRec: ev.length };
+}
+/* v2.83 가끔 다시 보여주기 (사용자 12-23·12-25): 옷 점수 -0.4 이하 + 유효 기록 3건 이상인 옷을 7일에 한 번, 한 벌만 그날 하루 옷 점수 감점 0으로.
+   가장 오래전에 풀어준 옷부터 (안 풀어준 옷 먼저, 같으면 점수 낮은 순). 짝 감점·다른 규칙은 그대로. 폰에 푼 날짜만 저장 (prefProbe: 옷 id → 날짜) */
+function prefProbeOf(ip) {
+  const h = ls.get('prefProbe', {}) || {}, today = todayStr(), days = d => Math.round((new Date(today) - new Date(d)) / 864e5);
+  const now = Object.keys(h).find(i => h[i] === today); if (now) return ip.pref[now] < 0 ? now : null;
+  if (Object.values(h).some(d => days(d) >= 0 && days(d) < 7)) return null;
+  const c = state.items.filter(i => !i.stored && !i.trial && ip.pref[i.id] <= -.4 && ip.nEff[i.id] >= 3).sort((a, b) => (h[a.id] || '').localeCompare(h[b.id] || '') || ip.pref[a.id] - ip.pref[b.id])[0];
+  if (!c) return null;
+  ls.set('prefProbe', { ...h, [c.id]: today }); return c.id;
 }
 const learn = () => state.learn || computeLearn();
 /* v2.56 둘 중 하나 고르기 (딥리서치 9.3, 사용자 12-14: 새로고침마다 → 30번 고르면 3번에 1번, 건너뛰기 있음)
@@ -3407,6 +3449,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if (L.tired) for (const [it, w] of [[t, 3], [inn, 1.5], [mid, 1.5], [b, 2.5], [s, 1], [o, 1.5]]) if (it && L.tired[it.id]) score += w * Math.min(2, L.tired[it.id]);   // v2.55 '같은 옷만 나와요'
   if (L.vibe) { const v = [o, t, b, s].filter(Boolean).map(i => fabricOf(i).dr), dr = v.reduce((a, c) => a + c, 0) / v.length;   // v2.55 '너무 캐주얼'·'너무 포멀' → 격식 쪽으로 기울기
     score += L.vibe > 0 ? Math.min(2, L.vibe) * Math.max(0, 2.8 - dr) * 2.5 : Math.min(2, -L.vibe) * Math.max(0, dr - 3.1) * 2.5; }
+  if (L.itemPref) { const its = [o, mid, t, inn, b, s].filter(Boolean); score -= IP_K * its.reduce((a, i) => a + (L.itemPref[i.id] || 0), 0) / its.length; }   // v2.83 옷별 취향 점수 (그 단계에 있는 옷 평균)
   const out = { t, in: inn, b, o, s, mid, score, ce, insp: insp.v, lk, gram, cm, trend, harm, pat };
   if (L.prefW && !x.stage1) { out.f = cmpFeat(out); out.score -= Math.max(-3, Math.min(3, out.f.reduce((a, v, i) => a + v * L.prefW[i], 0))); }   // v2.56 둘 중 하나로 배운 취향 (최대 ±3)
   out.score += Math.random() * 1.2;                        // 매번 살짝 다르게
@@ -3577,7 +3620,7 @@ function buildCombos(avoid = [], A0 = null) {
 function pinExtra(c, A) {
   if (!A) return;
   if (A.cat === 'bag') c.bag = A;
-  if (A.cat === 'acc' && !(c.acc || []).includes(A)) c.acc = [A, ...(c.acc || [])].slice(0, 3);
+  if (A.cat === 'acc' && !(c.acc || []).includes(A)) c.acc = accUniq([A, ...(c.acc || [])]).slice(0, 3);
 }
 
 // 두르기는 색 때문이면 하루 1안, 전체 2안까지
@@ -4158,7 +4201,7 @@ function swapItem(c, id) {
     const used = new Set([c.bag?.id, ...(c.acc || []).map(a => a.id)]);
     const alt = state.items.filter(i => i.cat === cat && !i.stored && !used.has(i.id) && !exclFor(todayStr(state.day)).includes(i.id) && (!state.sit || !i.styles?.length || i.styles.includes(state.sit)));
     const n = { ...c, acc: [...(c.acc || [])] };
-    const pickOne = alt.sort(() => Math.random() - 0.5)[0] || null;
+    const rest = new Set((c.acc || []).filter(a => a.id !== id).map(accKind)), pickOne = (slot === 'acc' ? alt.filter(a => !rest.has(accKind(a))) : alt).sort(() => Math.random() - 0.5)[0] || null;
     if (slot === 'bag') n.bag = pickOne; else n.acc = n.acc.map(a => a.id === id ? pickOne : a).filter(Boolean);
     return n;
   }
@@ -4184,6 +4227,9 @@ function swapItem(c, id) {
 }
 
 // 가방·액세서리는 옷 조합이 정해진 뒤에 따로 골라 붙임
+// v2.83 소품은 같은 종류 하나씩만 (목도리 2개, 모자 2개 방지. 사용자 12-25). 앞에 있는 게 우선
+const accKind = a => ['캡모자', '비니'].includes(a.sub) ? '모자' : a.sub;
+const accUniq = list => { const k = new Set(); return (list || []).filter(a => a && !k.has(accKind(a)) && k.add(accKind(a))); };
 function addExtras(c, wd) {
   const setBag = outfitSet(c)?.bag;
   const points = new Set([c.t, c.b, c.o].filter(Boolean).map(i => i.color).filter(x => !colorOf(x)[2]));
@@ -4205,12 +4251,12 @@ function addExtras(c, wd) {
   // 방한·햇빛 소품은 자리와 상관없이 날씨 기준으로 (출근 땐 자리에 맞는 걸 먼저)
   const formal = ['격식', '출근'].includes(state.sit);
   const allAcc = state.items.filter(i => i.cat === 'acc' && !i.stored && !(wd.windy && i.sub === '캡모자') && !(formal && i.sub === '캡모자') && !(state.sit === '격식' && i.sub === '비니'));
-  const weatherAcc = best(allAcc.filter(a => cold ? a.warmth >= 4 : sunny ? a.warmth === 1 : false)).slice(0, wd.feel <= -3 ? 2 : 1);
+  const weatherAcc = accUniq(best(allAcc.filter(a => cold ? a.warmth >= 4 : sunny ? a.warmth === 1 : false))).slice(0, wd.feel <= -3 ? 2 : 1);
   // 평소 소품(시계·벨트 등)은 포인트 역할을 할 때만: 추구미가 소품으로 포인트를 주거나, 코디가 전부 기본색이라 포인트색 소품이 살려줄 때
   const pr = state.useInspo && inspoProfile();
   const accPoint = pr && (pr.point?.where || []).includes('소품');
   const daily = best(accs.filter(a => a.warmth === 3 && (accPoint ? (!colorOf(a.color)[2] || (pr.point.colors || []).includes(a.color)) : !points.size && !colorOf(a.color)[2]))).slice(0, 1);
-  c.acc = [...weatherAcc, ...daily];
+  c.acc = accUniq([...weatherAcc, ...daily]);
   c.u = pickUnderTee(c, wd);
   pickTie(c, wd);
   c.ce = ceOf(c);
@@ -6764,6 +6810,7 @@ function rebuildPicks(picks, date, keepId) {
       const ex = exclFor(date);
       if (!c.t || !c.b || !layerAllowed(c.t, c.in) || collarClash(c.o, c.t, c.in) || (c.mid && (!midOk(c.mid, c.o) || collarClash(c.mid, c.t, c.in))) || [c.o, c.mid, c.t, c.in, c.b, c.s].some(i => i && i.id !== keepId && (i.stored || ex.includes(i.id)))) return null;
       if (c.tie && (!tieOn() || c.tie.stored || ex.includes(c.tie.id) || !tieFits(c.tie, c))) c.tie = null;
+      c.acc = accUniq(c.acc);   // v2.83 예전에 저장된 목도리 2개 계획도 하나로
       c.ce = ceOf(c);
       if ((!knitTeeOn() || !isKnit(c.in || c.t)) && !(!c.in && rxOf(c.t)?.needInner)) c.u = null;
       else if (!c.u && !c.noU) c.u = pickUnderTee(c, dayWeather()); else if (c.u) c.uWhy = teeScore(c.u, c.in || c.t, c, dayWeather()).why[0] || '';
