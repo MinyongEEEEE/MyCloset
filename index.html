@@ -561,7 +561,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.85</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 2.86</div>
 </div></section>
 
 <!-- ===================== 옷 등록/수정 시트 ===================== -->
@@ -939,7 +939,8 @@ const BANDS = [
   { min: 12,  label: '12~16℃',  top:[2,3], bottom:[2,3], outer:{range:[2,3],need:true},  tip:'자켓·가디건, 청바지·슬랙스' },
   { min: 9,   label: '9~11℃',   top:[3,4], bottom:[3,4], outer:{range:[3,3],need:true},  tip:'트렌치코트·자켓, 니트' },
   { min: 5,   label: '5~8℃',    top:[3,4], bottom:[3,5], outer:{range:[4,4],need:true},  tip:'울코트, 니트, 히트텍' },
-  { min: -99, label: '4℃ 이하', top:[3,5], bottom:[3,5], outer:{range:[5,5],need:true},  tip:'패딩·두꺼운 코트, 목도리' }
+  { min: 0,   label: '0~4℃',    top:[3,5], bottom:[3,5], outer:{range:[5,5],need:true},  tip:'패딩·두꺼운 코트, 목도리' },
+  { min: -99, label: '0℃ 미만', top:[2,5], bottom:[2,5], outer:{range:[5,5],need:true},  tip:'위아래 히트텍 + 패딩·두꺼운 코트, 목도리', heat:true }   // v2.86 체감 영하엔 위아래 히트텍을 입는다고 보고 상의·하의는 한 단계 얇아도 OK (사용자 12-26)
 ];
 const bandFor = t => BANDS.find(b => t >= b.min);
 
@@ -3436,7 +3437,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   const trend = trendScore({ o, mid, t, b, s });   // v2.52 2026 트렌드 → v2.56 점수에서 빼고 설명에만 (사용자 12-14 "해도됨")
   const harm = harmonyCheck({ o, mid, t, in: inn, b, s }); score += harm.p;   // v2.53 밤티 검사
   score += styTemp(x.stage1 ? null : (o || t), wd.feel) + styTemp(b, wd.feel) * .6;   // v2.53 옷별 체감 온도 (스타일리스트 노트)
-  if (!x.stage1 && wd.feel <= -2 && Number(t.warmth || 2) + Number(inn?.warmth || 0) * .5 + Number(mid?.warmth || 0) < 3) score += 1.5;   // v2.53 영하에 패딩 안이 셔츠+반팔뿐이면 추워요
+  if (!x.stage1 && wd.feel <= -2 && Number(t.warmth || 2) + Number(inn?.warmth || 0) * .5 + Number(mid?.warmth || 0) < (band.heat ? 2 : 3)) score += 1.5;   // v2.53 영하에 패딩 안이 셔츠+반팔뿐이면 추워요
   const pat = patPenalty({ o, mid, t, in: inn, b, s }, L); score += pat.p;   // v2.53 별로였던 조합 패턴
   const wb = x.week?.[b.id] || 0, wt = x.week?.[t.id] || 0;
   if (wb >= 2) score += 1 * (wb - 1);                    // 이번 주에 벌써 두 번 넘게 입은 하의
@@ -4299,6 +4300,7 @@ function addExtras(c, wd) {
 function reasons(c) {
   const L = learn();
   const wd = dayWeather(), band = bandFor(wd.feel + L.bias), out = [];
+  if (band.heat) out.push('체감 ' + wd.feel + '℃라 위아래 히트텍을 입는 기준으로 골랐어요');   // v2.86
   const pin = state.anchorId && (state.anchorIds || []).length < 2 && [c.o, c.mid, c.t, c.in, c.b, c.s, c.bag, ...(c.acc || [])].find(i => i && i.id === state.anchorId);
   if ((state.anchorIds || []).length > 1) out.push('고른 ' + anchorItems().length + '벌(' + anchorItems().map(shortName).join(', ') + ')을 다 넣어서 짰어요');   // v2.42
   if (pin) {
