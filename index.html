@@ -411,6 +411,12 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 #outfitCard.busy{opacity:.45;transition:opacity .1s}
 button:active,summary:active{opacity:.55}
 .grid .item,.sv{content-visibility:auto;contain-intrinsic-size:auto 160px}
+/* v3.2 바꿀 옷 직접 고르기 */
+.swg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.swg button{display:block;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:center;cursor:pointer}
+.swg .ph{display:block;aspect-ratio:1;border-radius:12px;background:var(--tile);overflow:hidden}
+.swg img{width:100%;height:100%;object-fit:contain;padding:6px;box-sizing:border-box}
+.swg .nm{display:block;font-size:12px;line-height:1.35;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -580,10 +586,14 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.1</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.2</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
+<div class="sheet" id="swapSheet"><div class="panel stack">
+  <div class="head" style="margin:0"><h2 id="swTitle">뭘로 바꿀까요?</h2><button class="btn" id="swClose" style="min-height:40px">닫기</button></div>
+  <div id="swBody" class="stack"></div>
+</div></div>
 <div class="sheet" id="addSheet"><div class="panel stack">
   <div class="head" style="margin:0"><h2>옷 추가</h2><button class="btn" id="addClose" style="min-height:40px">닫기</button></div>
   <div class="card mlist"><button class="mrow" id="addBtn"><span>사진 찍기 · 앨범에서 고르기<small>여러 장도 한 번에 돼요</small></span></button><button class="mrow" id="pasteBtn"><span>복사한 사진 붙여넣기<small>사진 앱에서 옷을 길게 눌러 복사한 뒤에</small></span></button><button class="mrow" id="segBtn"><span>착샷에서 옷만 뽑기<small>입고 찍은 사진에서 옷을 골라내요</small></span></button></div>
@@ -4335,6 +4345,54 @@ function swapItem(c, id) {
   return n;
 }
 
+/* v3.2 바꿀 옷 직접 고르기 (사용자 12-27: "이것만 바꾸기 누를 때 내가 직접 고르는 것도 있으면"). 추천 점수로 줄만 세우고, 규칙에 안 맞는 옷도 맨 뒤에서 고를 수 있음 */
+function swapList(c, id) {
+  const x = makeCtx(); if (!x) return null; x.freeO = c.o;
+  const slot = ['o', 'mid', 't', 'in', 'u', 'tie', 'b', 's', 'bag'].find(k => c[k]?.id === id) || ((c.acc || []).some(a => a.id === id) ? 'acc' : null); if (!slot) return null;
+  const cat = { o: 'outer', mid: 'outer', b: 'bottom', s: 'shoes', bag: 'bag', acc: 'acc' }[slot] || 'top', ex = exclFor(todayStr(state.day));
+  const used = new Set([c.o, c.mid, c.t, c.in, c.u, c.tie, c.b, c.s, c.bag, ...(c.acc || [])].filter(Boolean).map(i => i.id));
+  let pool = state.items.filter(i => (slot === 'tie' || i.cat === cat) && !i.stored && !ex.includes(i.id) && !used.has(i.id));
+  const keep = n => { n.bag = c.bag; n.acc = c.acc; n.u = c.noU ? null : pickUnderTee(n, x.wd); n.noU = c.noU; n.tie = null; n.tieHow = null; if (c.tie && tieFits(c.tie, n)) Object.assign(n, { tie: c.tie, tieHow: tieHowFor(c.tie, n.t), tieWhy: c.tieWhy }); return n; };
+  if (slot === 'u') pool = pool.filter(isTee); if (slot === 'tie') pool = pool.filter(i => canTie(i) && tieFits(i, { ...c, tie: null })); if (slot === 'mid') pool = pool.filter(canMid);
+  if (slot === 'acc') { const rest = new Set(c.acc.filter(a => a.id !== id).map(accKind)); pool = pool.filter(a => !rest.has(accKind(a))); }
+  const list = pool.map(it => {
+    if (slot === 'u') return { it, s: teeScore(it, c.in || c.t, c, x.wd).p, make: () => ({ ...c, u: it, uWhy: '' }) };
+    if (slot === 'tie') return { it, s: -ceOf({ ...c, tie: it }).score, make: () => ({ ...c, tie: it, tieHow: tieHowFor(it, c.t), tieWhy: '' }) };
+    if (slot === 'bag') return { it, s: -colorEval([c.o, c.t, c.b, c.s, it]).score, make: () => ({ ...c, bag: it }) };
+    if (slot === 'acc') return { it, s: -colorEval([c.o, c.t, c.b, c.s, it]).score, make: () => ({ ...c, acc: c.acc.map(a => a.id === id ? it : a) }) };
+    const v = { t: c.t, in: c.in, b: c.b, o: c.o, s: c.s, mid: c.mid, [slot]: it }, sc = v => comboScore(x, v.t, v.in, v.b, v.o, v.s, v.mid);
+    let q = sc(v), off = '';
+    if (!q && slot === 'o' && v.mid) { q = sc({ ...v, mid: null }); if (q) off = v.mid; }     // 겹치는 옷 하나만 빼면 되는 경우
+    if (!q && slot === 't' && v.in) { q = sc({ ...v, in: null }); if (q) off = v.in; }
+    return { it, off, s: q ? q.score : 1e9, make: () => keep(q ? { ...q } : { ...c, ...v, look: null, role: null }) };
+  }).sort((a, b) => a.s - b.s);
+  return { slot, list };
+}
+const swapName = i => i.color === '패턴' && i.memo && i.memo !== '샘플' ? i.memo : shortName(i);   // 무늬 옷은 색 이름이 없어서 적어 둔 이름으로
+function openSwap(c, id, done) {
+  const L = swapList(c, id), cur = state.items.find(i => i.id === id); if (!L || !cur) return done(null);
+  const tops = L.slot === 't' || L.slot === 'in', gs = tops ? TOP_GROUPS.filter(([, f]) => L.list.some(r => f(r.it))) : [], N = 9; let g = '', all = false;
+  const close = () => $('swapSheet').classList.remove('on');
+  const draw = () => {
+    const f = gs.find(([n]) => n === g), rows = f ? L.list.filter(r => f[1](r.it)) : L.list, show = all ? rows : rows.slice(0, N);
+    $('swBody').innerHTML = '<button class="btn dark" id="swAuto" style="width:100%">알아서 골라 주세요</button>' +
+      (gs.length > 1 ? '<div class="chips" id="swG">' + ['', ...gs.map(q => q[0])].map(n => '<button data-g="' + n + '" class="' + (n === g ? 'on' : '') + '">' + (n || '전체') + '</button>').join('') + '</div>' : '') +
+      (rows.length ? '<div class="small muted">지금 코디에 잘 맞는 순서예요</div><div class="swg">' + show.map(r => '<button data-id="' + esc(r.it.id) + '"><span class="ph"><img src="' + TH(pic(r.it)) + '" alt=""></span><span class="nm">' + esc(swapName(r.it)) + '</span></button>').join('') + '</div>' +
+        (rows.length > show.length ? '<button class="btn" id="swAll" style="width:100%">나머지 ' + (rows.length - show.length) + '벌 더 보기</button>' : '') : '<div class="small muted">바꿀 다른 옷이 없어요</div>');
+  };
+  $('swTitle').textContent = swapName(cur) + ' 대신'; draw();
+  $('swBody').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'swAuto') { close(); return done(swapItem(c, id), '그것만 바꿨어요'); }
+    if (b.id === 'swAll') { all = true; return draw(); }
+    if ('g' in b.dataset) { g = b.dataset.g; all = false; return draw(); }
+    const r = L.list.find(r => r.it.id === b.dataset.id); if (!r) return;
+    close(); done(r.make(), josa(swapName(r.it), '으로', '로') + ' 바꿨어요' + (r.off ? '. 같이 입기 어려운 ' + josa(swapName(r.off), '은', '는') + ' 뺐어요' : ''));
+  };
+  $('swClose').onclick = close; $('swapSheet').onclick = e => { if (e.target.id === 'swapSheet') close(); };
+  $('swapSheet').classList.add('on'); $('swapSheet').querySelector('.panel').scrollTop = 0;
+}
+
 // 가방·액세서리는 옷 조합이 정해진 뒤에 따로 골라 붙임
 // v2.83 소품은 같은 종류 하나씩만 (목도리 2개, 모자 2개 방지. 사용자 12-25). 앞에 있는 게 우선
 const accKind = a => ['캡모자', '비니'].includes(a.sub) ? '모자' : a.sub;
@@ -4693,7 +4751,11 @@ function renderOutfit() {
   if ($('undoBtn')) $('undoBtn').onclick = () => { const u = state.undo; state.undo = null; if (!u) return; state.combos[u.k] = u.c; savePicks(); renderOutfit(); };
   if ($('itemAct')) $('itemAct').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    const id = state.selItem; state.selItem = null;
+    const id = state.selItem;
+    if (b.dataset.a === 'swap') return openSwap(c, id, (n, msg) => {   // v3.2 바꿀 옷 직접 고르기
+      state.selItem = null; if (!n) { toast('바꿀 만한 다른 옷이 없어요'); renderOutfit(); return; }
+      n.ce = ceOf(n); n.ai = null; state.undo = { k: ck, c }; state.combos[ck] = n; savePicks(); toast(msg); renderOutfit(); });
+    state.selItem = null;
     if (b.dataset.a === 'pin') { startAnchor(id); return; }
     if (b.dataset.a === 'drop') {
       const n = dropItem(c, id); if (!n) { renderOutfit(); return; }
@@ -4706,13 +4768,6 @@ function renderOutfit() {
       for (const k of Object.keys(ex)) if (k < todayStr(-2)) delete ex[k];
       ls.set('excl', ex); toast((state.day ? '내일' : '오늘') + '은 이 옷을 빼고 다시 골랐어요'); recompute(true); return;
     }
-    const n = swapItem(c, id);
-    if (!n) { toast('바꿀 만한 다른 옷이 없어요'); renderOutfit(); return; }
-    n.ce = ceOf(n); n.ai = null;
-    state.undo = { k: ck, c };
-    state.combos[ck] = n;
-    savePicks();
-    toast('그것만 바꿨어요'); renderOutfit();
   };
   if ($('exclReset')) $('exclReset').onclick = () => { const ex = ls.get('excl', {}); const au = ls.get('exclAuto', {}); delete ex[todayStr(state.day)]; delete au[todayStr(state.day)]; ls.set('excl', ex); ls.set('exclAuto', au); recompute(true); };
   $('otherWore').onclick = () => openBuilder({ ...obIds(c), id: uid(), name: '', at: Date.now() }, true);
