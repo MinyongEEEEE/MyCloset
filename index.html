@@ -91,7 +91,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 .slot .nm{padding:8px 10px;font-size:14px;font-weight:600}
 .slot.empty{display:grid;place-items:center;aspect-ratio:1/1;color:var(--sub);font-size:14px;text-align:center;padding:12px}
 /* 코디 보드: 100 x 125 비율의 판 위에 옷 이미지를 % 좌표로 배치 */
-.board{position:relative;width:100%;aspect-ratio:4/5;background:var(--tile);border-radius:18px;overflow:hidden;transition:background .3s}
+.board{position:relative;isolation:isolate;width:100%;aspect-ratio:4/5;background:var(--tile);border-radius:18px;overflow:hidden;transition:background .3s}
 .board img{position:absolute;object-fit:contain}#outBoard img{filter:drop-shadow(0 6px 8px rgba(0,0,0,.13))}
 .board img.raw{filter:none;border-radius:6px}
 .board.dark img{filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
@@ -404,6 +404,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 #outBoard.worn{height:clamp(360px,calc(100dvh - 390px - var(--top) - var(--bottom)),600px)}
 #outBoard canvas{position:absolute;cursor:pointer;transition:filter .15s;-webkit-user-select:none;user-select:none}#outBoard canvas.back{pointer-events:none;filter:none}
 #outBoard.has-sel canvas:not(.sel):not(.back){filter:saturate(.35) contrast(.4) brightness(1.45)}#outBoard canvas.sel{filter:drop-shadow(0 0 2px #0c0c0d) drop-shadow(0 0 2px #0c0c0d)}#outBoard.dark canvas.sel{filter:drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 2px var(--accent))}
+.board.mini .wm{position:absolute;top:2%;height:96%;left:0;width:84%;object-fit:contain}
 .wvb{position:absolute;right:10px;top:10px;z-index:30;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;min-height:34px;padding:0 12px;font-size:12.5px;font-weight:600}.board:not(.worn) .wvb{right:auto;left:50%;transform:translateX(-50%)}
 .tline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px}.tline b{font-size:18px;letter-spacing:-.01em;flex:1;min-width:0}.tline button{border:0;background:none;color:var(--accent);font-weight:600;min-height:36px;padding:0 2px;flex:none}.tline p{margin:0;flex-basis:100%;color:var(--sub);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .acts{display:flex;gap:8px}.acts button{flex:1;min-width:0;min-height:58px;border:1px solid var(--line);background:var(--card);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap}
@@ -604,7 +605,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.11</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.12</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -5003,6 +5004,21 @@ async function wShoes(it, B, bx, by, K) {   // 바짓단 앞으로 신발이 나
   return { cv, y: top, sole: top + sole };
 }
 const wK = (fh = 154) => { const H = $('outBoard')?.classList.contains('worn') ? $('outBoard').clientHeight : Math.max(360, Math.min(600, innerHeight - 430)), k = H * .96 * (window.devicePixelRatio || 1) / fh; return k < 5 ? k * 2 : Math.min(k, 9); };   // 1cm를 몇 점으로: 화면 점과 1:1로 그려야 가는 줄무늬가 안 깨짐
+/* v3.12 카라티는 맨 위 단추를 풀고 (사용자 12-27: "카라티를 다 닫아서 안 입잖아, 위에 단추 하나는 풀려있다는 가정하에 레이어드 티가 더 잘 보이게")
+   L·R: 카라 안쪽 선 [가로, 세로] 비율, s: 뒷목 솔기, e: 벌어짐이 끝나는 곳(둘째 단추 위), b: 첫 단추 [가로, 세로, 반지름] */
+const POLO = {
+  mx6908vs8a73c: { L: [[.437, .012], [.449, .058], [.469, .09], [.493, .118]], R: [[.575, .012], [.563, .05], [.54, .087], [.506, .12]], s: .046, e: .192, b: [.501, .148, .011] },
+  mx6907o3xsl9o: { L: [[.422, .008], [.431, .05], [.454, .10], [.494, .145]], R: [[.578, .009], [.569, .044], [.543, .094], [.503, .143]], s: .058, e: .212, b: [.498, .172, .013] },
+  mx68b6afx8gfi: { L: [[.382, .007], [.396, .057], [.431, .114], [.494, .161]], R: [[.612, .007], [.601, .048], [.572, .11], [.517, .162]], s: .056, e: .213, b: [.496, .175, .02] } };
+function poloOpen(T, q) {   // 단추 자리를 옷감으로 덮고, 가운데를 좌우로 벌림. 벌어진 뒤의 카라 안쪽 선을 돌려줌
+  const w = T.width, h = T.height, g = T.getContext('2d'), C = wCanvas(w, h), [bx, by, br] = q.b, B = Math.ceil(br * w), ym = q.L.at(-1)[1], sx = (q.L.at(-1)[0] + q.R.at(-1)[0]) / 2 * w, H = .03 * w, A = .15 * w;
+  g.drawImage(T, bx * w - B, by * h + B * 1.15, B * 2, B * 1.3, bx * w - B, by * h - B, B * 2, B * 2); C.getContext('2d').drawImage(T, 0, 0);
+  const hw = y => y <= q.s || y >= q.e ? 0 : y < ym ? H * Math.pow((y - q.s) / (ym - q.s), 1.1) : H * Math.pow(1 - (y - ym) / (q.e - ym), .75);
+  const y0 = Math.floor(q.s * h), y1 = Math.ceil(q.e * h); g.clearRect(sx - A, y0, A * 2, y1 - y0);
+  for (let y = y0; y < y1; y++) { const d = hw(y / h); g.drawImage(C, sx - A, y, A, 1, sx - A, y, A - d, 1); g.drawImage(C, sx, y, A, 1, sx + d, y, A - d, 1); }
+  const mv = (x, y, z) => { const d = hw(y); x *= w; return z ? sx + A - (sx + A - x) * (A - d) / A : sx - A + (x - sx + A) * (A - d) / A; }, edge = z => { const P = z ? q.R : q.L, o = []; for (let y = q.s; y <= q.e + 1e-6; y += .004) { let k = 0; while (k < P.length - 2 && P[k + 1][1] < y) k++; const [a, b] = [P[k], P[k + 1]], t = Math.min(1, (y - a[1]) / (b[1] - a[1])), x = y >= P.at(-1)[1] ? sx / w : a[0] + (b[0] - a[0]) * t; o.push([mv(x, y, z), y * h]); } return o; };
+  const p = C.getContext('2d').getImageData(Math.round(sx), Math.round((q.s + .02) * h), 1, 1).data; return { l: edge(0), r: edge(1), dk: 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .55)) + ')' };
+}
 async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버스 한 장씩
   const key = wKey(c), hit = W_CACHE.get(key); if (hit) return hit;
   const DY = (c.o && WPT[c.o.id]?.dy) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
@@ -5014,7 +5030,7 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
   lay(c.b, B, CX - B.width / 2, (43 + DY) * K);
   const clip = (cv, x, y) => { if (!O) return cv;   // 겉옷 밖으로 소매가 삐져나오지 않게, 겉옷보다 긴 밑단만 몸통 폭으로
     const o = wCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(O, ox - x, OT - y); const hy = OT + O.height * .96 - y; if (hy < cv.height) g.fillRect(cv.width * .23, hy, cv.width * .54, cv.height - hy); g.globalCompositeOperation = 'source-in'; g.drawImage(cv, 0, 0); return o; };
-  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); lay(c.t, clip(T, tx, ty), tx, ty);
+  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); const PO = (c.in || c.u) && POLO[c.t.id] && poloOpen(T, POLO[c.t.id]); lay(c.t, clip(T, tx, ty), tx, ty);
   if (!O) { const a = T.getContext('2d').getImageData(0, 0, T.width, T.height).data, p = B.getContext('2d'), ox2 = tx - (CX - B.width / 2), oy = (43 + DY) * K - ty; let hem = T.height - 1; const mid = Math.round(T.width / 2); while (hem > 0 && a[(hem * T.width + mid) * 4 + 3] < 128) hem--;   // 상의 밑단 위로 바지 허리가 옆으로 튀어나오지 않게
     const P = p.getImageData(0, Math.round(hem + 12 * K - oy), B.width, 1).data; let pl = 0, pr = B.width - 1; while (pl < pr && P[pl * 4 + 3] < 128) pl++; while (pr > pl && P[pr * 4 + 3] < 128) pr--;
     for (let y = Math.round(oy); y < hem + 12 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = 0, q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (15 * K))), e = 1 - (1 - t) ** 1.45, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
@@ -5028,24 +5044,30 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
       const bot = cv => { const x = cv.getContext('2d').getImageData(Math.round(cv.width / 2), 0, 1, cv.height).data; let y = cv.height - 1; while (y > 0 && x[y * 4 + 3] < 128) y--; return y; };
       mk(() => { m.save(); m.beginPath(); const by = up + bot(T) + (isIn ? 3.4 : 2) * K, rr = 2.4 * K; m.moveTo(w * .215, up + h * .5); m.lineTo(w * .215, by - rr); m.quadraticCurveTo(w * .222, by - .1 * K, w * .215 + rr * 1.6, by + .1 * K); m.lineTo(w * .785 - rr * 1.6, by + .1 * K); m.quadraticCurveTo(w * .778, by - .1 * K, w * .785, by - rr); m.lineTo(w * .785, up + h * .5); m.closePath(); m.clip(); m.drawImage(S, sx - S.width * .05, up + bot(T) + (isIn ? 3.4 : 2) * K - bot(S), S.width * 1.1, S.height); m.restore(); m.globalCompositeOperation = 'destination-out'; m.drawImage(T, 0, up - .35 * K); });
       g.drawImage(M, 0, 0);
-      if (long) { const s0 = await wSrc(I), q = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); q.canvas.width = q.canvas.height = 1; q.drawImage(s0.cv, s0.x + s0.w * .4, s0.y + s0.h * .6, s0.w * .2, s0.h * .2, 0, 0, 1, 1); const p = q.getImageData(0, 0, 1, 1).data;
+      const shT = long && isIn && (c.t.sub === '반팔티' || isShortShirt(c.t));   // v3.12 반팔 겉옷 안 긴팔은 소매가 끝까지 내려오게
+      if (shT) { const sw = S.width, sh = S.height, dx = Math.max(0, Math.round((T.width - sw) / 2 - T.width * .055 + 0)) , k = wCanvas(sw + 2 * dx, sh), z = k.getContext('2d'), yy = ty + .5 * K, x0 = CX - k.width / 2;   // 소매만 남겨 반팔 소매 끝 자리로 벌림
+        for (const q of [0, 1]) { z.save(); if (q) { z.translate(k.width, 0); z.scale(-1, 1); } z.beginPath(); z.moveTo(0, sh * .4); z.lineTo(sw * .21, sh * .4); z.lineTo(sw * .15, sh * .86); z.lineTo(sw * .15, sh); z.lineTo(0, sh); z.closePath(); z.clip(); if (q) { z.translate(sw, 0); z.scale(-1, 1); } z.drawImage(S, 0, 0); z.restore(); }
+        const at = out.findIndex(l => l.cv.dataset.id === c.t.id); lay(I, clip(k, x0, yy), x0, yy); out.splice(at, 0, out.pop()); }
+      else if (long) { const s0 = await wSrc(I), q = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); q.canvas.width = q.canvas.height = 1; q.drawImage(s0.cv, s0.x + s0.w * .4, s0.y + s0.h * .6, s0.w * .2, s0.h * .2, 0, 0, 1, 1); const p = q.getImageData(0, 0, 1, 1).data;
         mk(() => { const A = T.getContext('2d').getImageData(0, 0, w, h).data, low = (a, b) => { for (let y = h - 1; y > 0; y--) { let c = 0; for (let x = a; x < b; x += 2) if (A[(y * w + x) * 4 + 3] > 128 && ++c > w * .02) return y; } return h; };
           for (const x of [0, w * .81]) { m.save(); m.beginPath(); m.rect(x, up + low(Math.round(x), Math.round(x + w * .19)) - K, w * .19, h); m.clip(); m.drawImage(T, 0, up + 1.6 * K); m.restore(); } m.globalCompositeOperation = 'source-in'; m.fillStyle = 'rgb(' + p[0] + ',' + p[1] + ',' + p[2] + ')'; m.fillRect(0, 0, w, M.height); m.globalCompositeOperation = 'destination-out'; m.drawImage(T, 0, up - .35 * K); });
         g.globalCompositeOperation = 'destination-over'; g.drawImage(M, 0, 0); }
       g.globalCompositeOperation = 'source-over'; }
-    mk(() => { m.beginPath(); m.moveTo(l * w, up); if (N[3] === 'v') { m.lineTo((l + .015) * w, up + d * h * .3); m.lineTo((l + r) / 2 * w, up + d * h); m.lineTo((r - .015) * w, up + d * h * .3); } else m.bezierCurveTo((l + .01) * w, up + d * h * 1.32, (r - .01) * w, up + d * h * 1.32, r * w, up); m.lineTo(r * w, up); m.closePath(); m.fill();
+    if (PO) { mk(() => { m.save(); m.beginPath(); m.moveTo(PO.l[0][0], up + PO.l[0][1]); m.quadraticCurveTo(w / 2, up + PO.l[0][1] + .9 * K, PO.r[0][0], up + PO.r[0][1]); for (const p of PO.r) m.lineTo(p[0], up + p[1]); for (const p of PO.l.slice().reverse()) m.lineTo(p[0], up + p[1]); m.closePath(); m.fillStyle = m.strokeStyle = PO.dk; m.lineJoin = 'round'; m.lineWidth = .45 * K; m.fill(); m.stroke(); m.clip(); m.drawImage(S, sx, up + PO.l[0][1] - .3 * K);
+        m.lineWidth = 1.5 * K; m.lineJoin = 'round'; m.strokeStyle = 'rgba(0,0,0,.10)'; m.stroke(); m.lineWidth = .7 * K; m.strokeStyle = 'rgba(0,0,0,.18)'; m.stroke(); m.restore(); }); g.drawImage(M, 0, 0); }   // 풀린 단추 사이로 티
+    else mk(() => { m.beginPath(); m.moveTo(l * w, up); if (N[3] === 'v') { m.lineTo((l + .015) * w, up + d * h * .3); m.lineTo((l + r) / 2 * w, up + d * h); m.lineTo((r - .015) * w, up + d * h * .3); } else m.bezierCurveTo((l + .01) * w, up + d * h * 1.32, (r - .01) * w, up + d * h * 1.32, r * w, up); m.lineTo(r * w, up); m.closePath(); m.fill();
       if (collar) { m.beginPath(); m.moveTo((l + .004) * w, up + 2); m.lineTo((l + .004) * w, 0); m.lineTo((r - .004) * w, 0); m.lineTo((r - .004) * w, up + 2); m.fill(); }
       else { m.globalCompositeOperation = 'destination-in'; m.drawImage(T, 0, up); }
       m.globalCompositeOperation = 'source-in'; m.drawImage(S, sx, sy); });
-    g.drawImage(M, 0, 0);
+    if (!PO) g.drawImage(M, 0, 0);
     // 목 안쪽 그늘
-    g.globalCompositeOperation = 'source-atop'; const G = g.createLinearGradient(0, up, 0, up + d * h); G.addColorStop(0, 'rgba(0,0,0,.10)'); G.addColorStop(1, 'rgba(0,0,0,.0)'); g.fillStyle = G; g.fillRect(l * w, up, (r - l) * w, d * h);
+    if (!PO) { g.globalCompositeOperation = 'source-atop'; const G = g.createLinearGradient(0, up, 0, up + d * h); G.addColorStop(0, 'rgba(0,0,0,.10)'); G.addColorStop(1, 'rgba(0,0,0,.0)'); g.fillStyle = G; g.fillRect(l * w, up, (r - l) * w, d * h); }
     lay(I, clip(o, tx, ty - up), tx, ty - up);
   }
   for (const [it, cv0] of [[mid0, null], [c.o, O]]) { if (!it) continue; const cv = cv0 || await fit(it, wCm(it)), x = CX - cv.width / 2, y = it === mid0 ? TOP + .8 * K : OT, op = wClosed(it) ? cv : wOpen(cv, it, wrap ? (mid0 ? .95 : .74) : 1, it === mid0 && !!c.o); lay(it, it === mid0 ? clip(op, x, y) : op, x, y); }
   let floor = FH - 2.5 * K; if (c.s && isCut(c.s)) { const s = await wShoes(c.s, B, CX - B.width / 2, (43 + DY) * K, K); lay(c.s, s.cv, 0, s.y); floor = s.sole; }
   wShade(out, FW, FH, K, floor);
-  if (W_CACHE.size > 6) W_CACHE.delete(W_CACHE.keys().next().value); W_CACHE.set(key, out); return out;
+  if (c.mini) return out; if (W_CACHE.size > 6) W_CACHE.delete(W_CACHE.keys().next().value); W_CACHE.set(key, out); return out;
 }
 function wornView(c) {   // 가방·목도리·두른 옷·양말은 옆에
   const bg = boardBg(c), dark = lum(bg) < .45, sk = sockOf(c), side = [c.tie && [c.tie, 24], ...(c.acc || []).slice(0, 3).map(a => [a, 17]), c.bag && [c.bag, 21]].filter(Boolean), tot = side.reduce((a, s) => a + s[1], 0) + (sk ? 12 : 0), f = Math.min(1, 88 / Math.max(1, tot)); let y = 50 - tot * f / 2;
@@ -5060,12 +5082,41 @@ async function wornFill(c, all) {
     const dp = window.devicePixelRatio || 1, one = Math.abs(w * dp / (100 * L.K) - 1) < .02, X0 = Math.round(x0 * dp), Y0 = Math.round(y0 * dp);   // 점이 딱 맞을 때는 늘리지 않고 그대로
     for (const l of L) { l.cv.style.cssText = one && l.px !== undefined ? 'left:' + (X0 + l.px) / dp + 'px;top:' + (Y0 + l.py) / dp + 'px;width:' + l.cv.width / dp + 'px;height:' + l.cv.height / dp + 'px' : 'left:' + (x0 + l.x / 100 * w) + 'px;top:' + (y0 + l.y / 100 * h) + 'px;width:' + l.w / 100 * w + 'px;height:' + l.h / 100 * h + 'px'; l.cv.classList.toggle('sel', !!state.selItem && l.cv.dataset.id === state.selItem); fg.appendChild(l.cv); } };
   const hit = W_CACHE.get(wKey(c)); if (hit) put(hit);
-  else try { const L = await wornDraw(c); if (seq === wSeq && bd.isConnected) put(L); } catch (e) { console.warn('worn', e); if (seq === wSeq && bd.isConnected) { W_FAIL.add(wKey(c)); (state.logs.find(l => l.date === todayStr(state.day)) && !state.showAlt ? renderAll : renderOutfit)(); } return; }
+  else try { let L; try { L = await wornDraw(c); } catch (e) { W_CACHE.clear(); await new Promise(z => setTimeout(z, 300)); if (seq !== wSeq) return; L = await wornDraw(c); }   // v3.12 폰에서 가끔 그리다 끊기면 한 번 더
+    if (seq === wSeq && bd.isConnected) put(L); } catch (e) { console.warn('worn', e); if (seq === wSeq && bd.isConnected) { W_FAIL.add(wKey(c)); (state.logs.find(l => l.date === todayStr(state.day)) && !state.showAlt ? renderAll : renderOutfit)(); } return; }
   if (all) setTimeout(async () => { for (const x of all) if (seq === wSeq && wornable(x) && !W_CACHE.has(wKey(x))) await wornDraw(x).catch(() => {}); }, 400);   // 다음 안 미리
 }
 addEventListener('resize', () => { const c = state.combos?.[state.pick % (state.combos.length || 1)]; if (c && !document.hidden) { if (Math.abs(wK() - wLastK) > .01) { wLastK = wK(); W_CACHE.clear(); } wornFill(c); } });
 
-function boardView(c, main = false) {
+/* v3.12 직접 고르기, 코디북, 여행 짐에서도 입은 모습 (사용자 12-27: "정해진 건 왜 같이 입혀보기가 안돼? 펼쳐보기 상태로만 남아있어")
+   겹친 캔버스를 그림 한 장으로 굳혀서 씀. 화면에 보이는 것만 한 장씩 차례로 그림 */
+const wornFlip = () => { if (W_FAIL.size && wornOn()) W_FAIL.clear(); else ls.set('wornView', !wornOn()); };
+const M_IMG = new Map(), M_C = new Map(); let mSeq = 0, mRun = Promise.resolve(), mIO = null;
+function wornMini(c, kind) {
+  const id = 'm' + (++mSeq), sel = state.selItem; state.selItem = null; let h = wornView(c); state.selItem = sel; M_C.set(id, c);
+  h = h.replace('class="board worn', 'data-m="' + id + '" class="board worn mini').replace(' id="outBoard"', '').replace('<div class="wfig" style="position:absolute;inset:0"></div>', '<img class="wm" alt="입은 모습" src="' + (M_IMG.get(wKey(c)) || (kind === 'ob' && $('obPreview').querySelector('.wm')?.src) || 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==') + '" style="' + (/<img|bsock/.test(h) ? '' : 'left:0;width:100%') + '">');
+  return kind === 'ob' ? h : h.replace(/<button class="wvb".*?<\/button>/, '');
+}
+async function miniDraw(bd) {
+  const c = M_C.get(bd.dataset.m), im = bd.querySelector('.wm'); if (!c || !im || !bd.isConnected) return; const key = wKey(c);
+  if (!M_IMG.has(key)) { try {
+    const k0 = bd.clientHeight * .96 * (window.devicePixelRatio || 1) / 154, K = k0 < 5 ? Math.max(4, k0 * 2) : Math.min(k0, 9), L = await wornDraw({ ...c, K, mini: 1 }), W = Math.round(100 * L.K), H = Math.round(L.fh * L.K), cv = wCanvas(W, H), g = cv.getContext('2d');
+    for (const l of L) g.drawImage(l.cv, l.px ?? l.x / 100 * W, l.py ?? l.y / 100 * H, l.w / 100 * W, l.h / 100 * H);
+    const b = await new Promise(z => cv.toBlob(z, 'image/png')); cv.width = cv.height = 0; if (!b) throw new Error('blob');
+    if (M_IMG.size > 40) { const [k, u] = M_IMG.entries().next().value; URL.revokeObjectURL(u); M_IMG.delete(k); } M_IMG.set(key, URL.createObjectURL(b));
+  } catch (e) { console.warn('mini', e); if (bd.isConnected) { const d = document.createElement('div'); d.innerHTML = boardFlat(c); bd.replaceWith(d.firstChild); } return; } }
+  if (im.isConnected) im.src = M_IMG.get(key);
+}
+function wornMinis(root) {
+  const bs = [...(root || document).querySelectorAll('.board.mini:not([data-q])')]; for (const b of bs) b.dataset.q = 1;
+  const go = b => { mRun = mRun.then(() => miniDraw(b)).catch(() => {}); };
+  if (!window.IntersectionObserver) return bs.forEach(go);
+  mIO = mIO || new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { mIO.unobserve(e.target); go(e.target); } }), { rootMargin: '200px' }); bs.forEach(b => mIO.observe(b));
+}
+const boardFlat = c => boardView(c, false, 'flat');
+const obDraw = () => { $('obPreview').innerHTML = boardView(obCombo(ob), false, 'ob'); wornMinis($('obPreview')); };
+function boardView(c, main = false, mini = '') {
+  if (mini && mini !== 'flat' && wornOn() && wornable(c)) return wornMini(c, mini);
   if (main && wornOn() && wornable(c)) return wornView(c);   // v3.7
   const bg = boardBg(c), dark = lum(bg) < .45;
   const cells = boardCells(c), band = main && bandShow(c);   // v3.6
@@ -5081,7 +5132,7 @@ function boardView(c, main = false) {
   let sockHtml = '';
   if (sk && sc) { const sw = sc.w * 0.26; sc.w -= sw; const top = tag ? sc.y + 4.2 : sc.y, hh = (tag ? sc.h - 4.2 : sc.h);
     sockHtml = '<div class="bsock" style="left:' + (sc.x + sc.w) + '%;top:' + (top + hh * 0.15) + '%;width:' + sw + '%;height:' + (hh * 0.7) + '%" title="' + esc(sk.color) + ' 양말">' + sockSvg(sockHex(sk.color)) + '</div>'; }
-  return '<div class="board' + (dark ? ' dark' : '') + (main && state.selItem ? ' has-sel' : '') + '"' + (main ? ' id="outBoard"' : '') + ' style="background:' + bg + '">' + cells.map(img).join('') + sockHtml + (main && wornable(c) ? '<button class="wvb" data-wv="1">입은 모습</button>' : '') + '</div>';
+  return '<div class="board' + (dark ? ' dark' : '') + (main && state.selItem ? ' has-sel' : '') + '"' + (main ? ' id="outBoard"' : '') + ' style="background:' + bg + '">' + cells.map(img).join('') + sockHtml + ((main || mini === 'ob') && (wornable(c) || W_FAIL.has(wKey(c))) ? '<button class="wvb" data-wv="1">입은 모습</button>' : '') + '</div>';
 }
 // 누끼 없는 사진의 배경색 (가장자리 평균, 고르게 한 색이면 rawBgOk)
 async function edgeColor(src) {
@@ -5210,7 +5261,7 @@ function renderOutfit() {
   { let x0 = null, y0 = 0; const bd = $('outBoard');   // v3.0 옆으로 밀면 다음 안
     bd.addEventListener('touchstart', e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
     bd.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return; const k = ck + (dx < 0 ? 1 : -1); if (k < 0 || k >= state.combos.length) return; state.pick = k; state.selItem = null; state.undo = null; renderOutfit(); }, { passive: true }); }
-  $('outBoard').onclick = e => { if (e.target.closest('.wvb')) { ls.set('wornView', !wornOn()); state.selItem = null; renderOutfit(); return; } const id = boardHit(e); if (id) ls.set('tapSeen', 1); state.selItem = id && state.selItem !== id ? id : null; renderOutfit(); };
+  $('outBoard').onclick = e => { if (e.target.closest('.wvb')) { wornFlip(); state.selItem = null; renderOutfit(); return; } const id = boardHit(e); if (id) ls.set('tapSeen', 1); state.selItem = id && state.selItem !== id ? id : null; renderOutfit(); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { const u = state.undo; state.undo = null; if (!u) return; state.combos[u.k] = u.c; savePicks(); renderOutfit(); };
   if ($('itemAct')) $('itemAct').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -5262,7 +5313,7 @@ function renderWorn(lg) {
     '<div class="row"><button class="btn" id="wornEdit">고쳐 입기</button><button class="btn" id="showAlt">다른 코디</button></div>';
   $('showAlt').onclick = () => { state.showAlt = true; renderOutfit(); };
   wornFill(c);
-  if ($('outBoard')) $('outBoard').onclick = e => { if (e.target.closest('.wvb')) { ls.set('wornView', !wornOn()); renderWorn(lg); } };
+  if ($('outBoard')) $('outBoard').onclick = e => { if (e.target.closest('.wvb')) { wornFlip(); renderWorn(lg); } };
   $('wornEdit').onclick = () => openBuilder({ ...(lg.combo || obIds(c)), id: uid(), name: '', at: Date.now() }, true);
 }
 
@@ -5299,9 +5350,10 @@ function renderSaved() {
   const list = (state.outfits || []).slice().sort((a, b) => b.at - a.at);
   $('savedList').innerHTML = list.length ? '<div class="saved">' + list.map(r => {
     const c = obCombo(r);
-    return '<button class="sv" data-id="' + esc(r.id) + '">' + boardView(c) + '<div class="nm">' + esc(r.name || '내 코디') + '</div>' +
+    return '<button class="sv" data-id="' + esc(r.id) + '">' + boardView(c, false, 'card') + '<div class="nm">' + esc(r.name || '내 코디') + '</div>' +
       (fitsToday(c) ? '<span class="tag">' + (state.day ? '내일' : '오늘') + ' 날씨에 맞음</span>' : '') + '</button>';
   }).join('') + '</div>' : '<div class="small muted">오늘 탭에서 마음에 드는 코디를 "저장"하거나, 직접 만들어 보세요.</div>';
+  wornMinis($('savedList'));
 }
 
 let ob = null; // 지금 만드는 코디
@@ -5333,7 +5385,7 @@ function openBuilder(rec, actual = false) {
   $('obWear').className = actual ? 'btn dark' : 'btn';
   $('obAi').innerHTML = ob.ai?.why ? obAiHtml(ob.ai) : '';
   drawObRows();
-  $('obPreview').innerHTML = boardView(obCombo(ob));
+  obDraw();
   drawObColor();
   $('obWhy').innerHTML = ob.why?.length ? '<details class="small muted"><summary>저장할 때 추천 근거</summary><ul class="why">' + ob.why.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></details>' : '';
   $('obSheet').classList.add('on');
@@ -5487,7 +5539,7 @@ function obFill() {
   if (!ob.u && !ob.in && cc.u) { ob.u = cc.u.id; n++; }
   if (!ob.bag && cc.bag) { ob.bag = cc.bag.id; n++; }
   if (!ob.acc.length && cc.acc?.length) { ob.acc = cc.acc.map(a => a.id); n++; }
-  drawObRows(); $('obPreview').innerHTML = boardView(obCombo(ob)); drawObColor();
+  drawObRows(); obDraw(); drawObColor();
   toast(n ? '빈 칸 ' + n + '곳을 채웠어요' : '채울 빈 칸이 없어요');
 }
 // 스타일리스트 한마디 (누를 때만, 1번 5원 안팎)
@@ -7159,9 +7211,10 @@ function renderTripResult() {
     trip.plan.map(d => {
       const dt = new Date(d.date), c = obCombo(d.ids);
       return '<div class="day"><div class="dh"><b>' + (dt.getMonth() + 1) + '/' + dt.getDate() + ' (' + wdays[dt.getDay()] + ')</b><span class="small muted">' + wxText(d.w.code) + ' · ' + d.w.min + '~' + d.w.max + '℃' + (d.w.rain >= 50 ? ' · 비 ' + d.w.rain + '%' : '') + '</span></div>' +
-        boardView(c) + '</div>';
+        boardView(c, false, 'card') + '</div>';
     }).join('') + '</div></div>' +
     '<button class="btn danger" id="tripDel" style="width:100%">이 여행 지우기</button>';
+  wornMinis(box);
   box.querySelector('.pack').onchange = e => {
     const t = ls.get('trip', null); if (!t) return;
     const id = e.target.dataset.id;
@@ -8033,6 +8086,7 @@ $('tripFind').onclick = findPlace;
 $('tripQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } };
 $('tripRun').onclick = async () => { await runTrip(); if (ls.get('trip', null)) $('tripForm').style.display = 'none'; };
 $('savedList').onclick = e => { const b = e.target.closest('.sv'); if (!b) return; openBuilder(state.outfits.find(o => o.id === b.dataset.id)); };
+$('obPreview').onclick = e => { if (ob && e.target.closest('.wvb')) { wornFlip(); obDraw(); renderSaved(); } };
 $('obClose').onclick = closeBuilder;
 $('obSheet').onclick = e => { if (e.target.id === 'obSheet') closeBuilder(); };
 $('obRows').onclick = e => {
@@ -8040,7 +8094,7 @@ $('obRows').onclick = e => {
   if (btn.closest('#obSock')) {   // v2.23 양말 색
     ob.sock = btn.dataset.v || null;
     $('obSock').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
-    $('obPreview').innerHTML = boardView(obCombo(ob)); drawObColor(); return;
+    obDraw(); drawObColor(); return;
   }
   const row = btn.closest('.pick'), k = row.dataset.slot, id = btn.dataset.id;
   if (k === 'acc') {
@@ -8060,7 +8114,7 @@ $('obRows').onclick = e => {
     row.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
   }
   if (ob.ai) { ob.ai = null; $('obAi').innerHTML = ''; }   // 옷을 바꾸면 한마디는 다시
-  $('obPreview').innerHTML = boardView(obCombo(ob)); // 가로 스크롤 위치는 그대로 두고 미리보기만 다시 그림
+  obDraw(); // 가로 스크롤 위치는 그대로 두고 미리보기만 다시 그림
   drawObColor();
 };
 $('obSave').onclick = async () => {
