@@ -604,7 +604,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.8</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.9</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -4880,8 +4880,8 @@ function wShrink(s, sx, sy, sw, sh, w, h) {   // 가는 줄무늬를 물결 없�
 }
 const wTrim = new Map();   // 옷 사진: 빈 가장자리를 자르고, 하얀 테두리 1px 정리
 async function wSrc(it, raw = true) {
-  const re = raw && WFIX[it.id]?.r && it.photo && it.cut && !it.noCut, src = U(re ? it.photo : pic(it)), hit = wTrim.get(src); if (hit) return hit;
-  const im = await loadImg(src), k = Math.min(1, (re ? 1000 : 700) / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+  const hq = !!(it.cutV || WFIX[it.id]?.r), re = raw && !it.cutV && WFIX[it.id]?.r && it.photo && it.cut && !it.noCut, src = U(re ? it.photo : pic(it)), hit = wTrim.get(src); if (hit) return hit;
+  const im = await loadImg(src), k = Math.min(1, (hq ? 1200 : 700) / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
   const D = g.getImageData(0, 0, w, h), d = D.data, A = new Uint8Array(w * h); if (re && !wRecut(D)) { const v = await wSrc(it, false); wTrim.set(src, v); return v; } for (let i = 0; i < A.length; i++) A[i] = d[i * 4 + 3];
   let x0 = w, x1 = 0, y0 = h, y1 = 0;
@@ -4899,7 +4899,7 @@ async function wSrc(it, raw = true) {
     const a0 = new Float32Array(w * h), b0 = new Float32Array(w * h); for (let i = 0; i < a0.length; i++) a0[i] = d[i * 4 + 3];
     for (let y = 0; y < h; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; b0[i] = (a0[i - 2] + a0[i - 1] + a0[i] + a0[i + 1] + a0[i + 2]) / 5; }
     for (let y = 2; y < h - 2; y++) for (let x = 0; x < w; x++) { const i = y * w + x, v = (b0[i - 2 * w] + b0[i - w] + b0[i] + b0[i + w] + b0[i + 2 * w]) / 5; if (v === 0 || v === 255) continue; d[i * 4 + 3] = Math.min(a0[i], Math.max(0, Math.min(255, (v - 128) * 2.4 + 128))); } }
-  g.putImageData(D, 0, 0); const r = { cv, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, hq: !!re };
+  g.putImageData(D, 0, 0); const r = { cv, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, hq };
   if (wTrim.size > 60) wTrim.delete(wTrim.keys().next().value); wTrim.set(src, r); return r;
 }
 /* 펼쳐 찍은 사진은 소매와 바지통이 바깥으로 벌어져 있음 → 한 줄씩 몸통과 소매 사이 빈틈(바지는 두 다리 사이)을 좁혀 팔을 내린 모양으로 */
@@ -7403,6 +7403,10 @@ async function importUpdate(d) {
   for (const it of Array.isArray(d.addItems) ? d.addItems : []) { if (!it?.id || !it.photo || state.items.some(i => i.id === it.id) || !(SUBS[it.cat] || []).some(x => x[0] === it.sub)) continue;
     await dbPut('items', { styles: [], fit: 'regular', lastWorn: null, createdAt: Date.now(), ...it }); na++; }
   if (na) { state.items = await dbAll('items'); try { await processPhotos(); } catch {} }
+  let nc = 0;   // v3.9 옷 사진 바꾸기: { 옷id: { cut, photo? } }. 쓰던 사진은 before에 한 번 남겨 둠
+  for (const [id, f] of Object.entries(d.cuts || {})) { const it = state.items.find(i => i.id === id); if (!it || !/^data:image\/(png|webp);/.test(f?.cut || '')) continue;
+    if (!it.before) it.before = { photo: it.photo, cut: it.cut || null }; it.cut = f.cut; if (/^data:image\//.test(f.photo || '')) it.photo = f.photo; it.noCut = false; it.cutV = 1; it.tone = { e: 0, w: 0 }; delete it.adj; delete it.adjKey; delete it.real; it.trimSig = cutSig(it.cut); await dbPut('items', it); nc++; }
+  if (nc) { state.items = await dbAll('items'); W_CACHE.clear(); try { await processPhotos(); } catch {} }
   let nt = 0;   // v2.45 사진을 직접 보고 적은 구조 태그 (실루엣·밝기 대비·조각마다 핏·기장·소재·입는 법)
   if (d.inspoTags && typeof d.inspoTags === 'object') { const all = await dbAll('inspo');
     for (const [id, v] of Object.entries(d.inspoTags)) { const r = all.find(x => x.id === id); if (!r || !v || typeof v !== 'object') continue; const h = r.tags?.h; r.tags = h ? { ...v, h } : v; await dbPut('inspo', r); nt++; }   // v2.67 사람 확인(tags.h)은 지키기
@@ -7428,7 +7432,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', n.gar ? '사진 속 옷 ' + n.gar + '장' : '', n.gap ? '살 옷 답 ' + n.gap + '개' : '', nl ? '평가 ' + nl + '개' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.tagH ? '태그 확인 ' + n.tagH + '장' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', n.gar ? '사진 속 옷 ' + n.gar + '장' : '', n.gap ? '살 옷 답 ' + n.gap + '개' : '', nl ? '평가 ' + nl + '개' : '', nc ? '옷 사진 ' + nc + '벌' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.tagH ? '태그 확인 ' + n.tagH + '장' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
