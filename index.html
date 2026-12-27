@@ -604,7 +604,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.10</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.11</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -5014,7 +5014,7 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
   lay(c.b, B, CX - B.width / 2, (43 + DY) * K);
   const clip = (cv, x, y) => { if (!O) return cv;   // 겉옷 밖으로 소매가 삐져나오지 않게, 겉옷보다 긴 밑단만 몸통 폭으로
     const o = wCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(O, ox - x, OT - y); const hy = OT + O.height * .96 - y; if (hy < cv.height) g.fillRect(cv.width * .23, hy, cv.width * .54, cv.height - hy); g.globalCompositeOperation = 'source-in'; g.drawImage(cv, 0, 0); return o; };
-  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .085); lay(c.t, clip(T, tx, ty), tx, ty);
+  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); lay(c.t, clip(T, tx, ty), tx, ty);
   if (!O) { const a = T.getContext('2d').getImageData(0, 0, T.width, T.height).data, p = B.getContext('2d'), ox2 = tx - (CX - B.width / 2), oy = (43 + DY) * K - ty; let hem = T.height - 1; const mid = Math.round(T.width / 2); while (hem > 0 && a[(hem * T.width + mid) * 4 + 3] < 128) hem--;   // 상의 밑단 위로 바지 허리가 옆으로 튀어나오지 않게
     const P = p.getImageData(0, Math.round(hem + 12 * K - oy), B.width, 1).data; let pl = 0, pr = B.width - 1; while (pl < pr && P[pl * 4 + 3] < 128) pl++; while (pr > pl && P[pr * 4 + 3] < 128) pr--;
     for (let y = Math.round(oy); y < hem + 12 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = 0, q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (15 * K))), e = 1 - (1 - t) ** 1.45, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
@@ -5340,7 +5340,8 @@ function openBuilder(rec, actual = false) {
   $('obSheet').querySelector('.panel').scrollTop = 0;
 }
 /* v2.23 (사용자: "직접 고르기 할 때는 옷 종류별로 상의만 쪼개줘 니트/셔츠 등등") */
-const TOP_GROUPS = [['니트', i => KNIT_TOPS.includes(i.sub)], ['셔츠', i => /셔츠/.test(i.sub)], ['티셔츠', i => ['반팔티', '긴팔티', '민소매'].includes(i.sub)], ['맨투맨·후드', i => ['맨투맨', '후드티'].includes(i.sub)]];
+const isPolo = i => i.sub === '폴로셔츠' || (['긴팔티', '반팔티'].includes(i.sub) && !!i.collar);   // v3.11 카라 달린 티도 폴로셔츠 묶음으로 (저장된 종류는 그대로)
+const TOP_GROUPS = [['니트', i => KNIT_TOPS.includes(i.sub)], ['긴팔 셔츠', i => ['셔츠', '린넨셔츠'].includes(i.sub) && !isShortShirt(i)], ['반팔 셔츠', i => ['셔츠', '린넨셔츠'].includes(i.sub) && isShortShirt(i)], ['폴로셔츠', i => isPolo(i)], ['긴팔 티셔츠', i => i.sub === '긴팔티' && !isPolo(i)], ['반팔 티셔츠', i => ['반팔티', '민소매'].includes(i.sub) && !isPolo(i)], ['맨투맨·후드', i => ['맨투맨', '후드티'].includes(i.sub)]];
 function drawObRows() {
   $('obRows').innerHTML = OB_SLOTS.map(([k, cat, label]) => {
     const items = state.items.filter(i => i.cat === cat);
