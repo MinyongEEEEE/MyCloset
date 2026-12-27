@@ -604,7 +604,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.9</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.10</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -4806,7 +4806,7 @@ const WFIX = { mx68b8xxntk36: { s: [.86, 4], l: [[.1, .9], [.17, .968], [.4, .98
   mxojp754h3owv: { c: [14, 999] }, mxojp77enodxq: { h: 40 }, mxpyo7fzwea8f: { c: [-99, 13] }, mx7f4xbwty6yo: { h: 34 }, mx7j2h2o41iv6: { c: [-24, 99] }, mx7j2e9hsatuq: { h: 48 }, mx68bculiqfs6: { h: 48 }, mx7jasc2wh5yu: { h: 34 }, mx7jaoziujikj: { h: 60 }, mx7j2gchzo4qw: { h: 60 }, mx7j2criz2c3k: { h: 60 }, mx5z1xnktknig: { h: 50 }, mx7j2azpaug7a: { h: 50 } };
 function wMend(D, b, it) {   // b: [x0, y0, x1, y1]
   const p = WFIX[it.id]; if (!p) return; const W = D.width, d = D.data, bw = b[2] - b[0] + 1, n = b[3] - b[1] + 1;
-  if (p.f) { const [fx, fa, fc, fb] = p.f, s = new Uint8ClampedArray(d), X = Math.round(b[0] + bw * fx), a = b[1] + n * fa, c = b[1] + n * fc, e = b[1] + n * fb;   // 잘린 쪽만 아래로 고르게 늘려 원래 밑단까지
+  if (p.f && !it.cutV) { const [fx, fa, fc, fb] = p.f, s = new Uint8ClampedArray(d), X = Math.round(b[0] + bw * fx), a = b[1] + n * fa, c = b[1] + n * fc, e = b[1] + n * fb;   // 잘린 쪽만 아래로 고르게 늘려 원래 밑단까지
     for (let y = Math.ceil(a); y <= b[3]; y++) { const t = (y - a) / (e - a), q = a + (c - a) * t, y0 = Math.floor(q), fr = q - y0; for (let x = b[0]; x <= X; x++) for (let k = 0; k < 4; k++) d[(y * W + x) * 4 + k] = t > 1 ? 0 : s[(y0 * W + x) * 4 + k] * (1 - fr) + s[((y0 + 1) * W + x) * 4 + k] * fr; } }
   if (p.x) { const X0 = Math.round(b[0] + bw * p.x[0]), X1 = Math.round(b[0] + bw * p.x[1]); for (let y = Math.round(b[1] + n * p.x[2]); y < b[1] + n * p.x[3]; y++) { const A = (y * W + X0) * 4, B = (y * W + X1) * 4; if (d[A + 3] < 200 || d[B + 3] < 200) continue; for (let x = X0 + 1; x < X1; x++) { const i = (y * W + x) * 4, t = (x - X0) / (X1 - X0), m = 1 - .1 * Math.exp(-(((t - .5) / .15) ** 2)); if (d[i] + d[i + 1] + d[i + 2] < 600 || d[i] - d[i + 2] > 45) for (let c = 0; c < 3; c++) d[i + c] = (d[A + c] * (1 - t) + d[B + c] * t) * m; } } }
   if (p.l) for (let x = b[0]; x <= b[2]; x++) { const u = (x - b[0]) / bw; if (u < p.l[0][0] || u > p.l[p.l.length - 1][0]) continue; for (let y = Math.round(b[1] + n * wCurve(p.l, u)); y <= b[3]; y++) { const i = (y * W + x) * 4; if (p.l.length < 3 || (u > .2 && u < .8) || d[i + 2] > d[i] + 12 === (it.id !== 'mx68bazf7rglb') || y > b[1] + n * .97) d[i + 3] = 0; } }
@@ -4932,14 +4932,15 @@ function wRows(src, fn) {   // 한 줄씩 [나갈 왼, 나갈 오, 원래 왼, �
     for (let x = 0; x < w; x++) { const j = x * 4, q = a[j + 3], i = (y * w + x) * 4; if (q < .5) continue; d[i] = a[j] / q; d[i + 1] = a[j + 1] / q; d[i + 2] = a[j + 2] / q; d[i + 3] = Math.min(255, q); } }
   g.putImageData(D, 0, 0); return o;
 }
-function wOpen(src, it, nar = 1) {   // 앞을 엶: 한 줄씩 여밈선을 바깥으로 당김
+function wOpen(src, it, nar = 1, half = false) {   // 앞을 엶: 한 줄씩 여밈선을 바깥으로 당김
   const w = src.width, h = src.height, p = WPT[it.id] || {}, hood = /후드/.test(it.sub + (it.memo || '')), long = h / w > 1.35;
   const v = hood ? .2 : /스탠드|하이넥|가디건|집업/.test(it.sub + (it.memo || '')) ? .1 : .17, y0 = p.y0 ?? (hood ? .06 : 0);
   const L = p.L || [[0, .43], [v * .6, .45], [v, .497], [1, .497]], R = p.R || [[0, .57], [v * .6, .55], [v, .503], [1, .503]];
   const gap = long ? [[0, 0], [.06, .045], [.2, .125], [.4, .15], [.7, .172], [1, .215]] : [[0, 0], [.08, .03], [.3, .085], [.7, .10], [1, .13]];
-  const sL = .17 * w, sR = .83 * w;
+  const sL = .17 * w, sR = .83 * w, zip = half && (/집업|지퍼|스탠드|하이넥|블루종|플리스/.test(it.memo || '') || !/가디건|데님|트러커/.test(it.sub + (it.memo || '')));   // 코트 안에 입은 겉옷: 지퍼·단추를 가슴까지 올려 입은 모양(가디건은 다 잠금)
   return wRows(src, y => { const f = y / h; if (f < y0) return null;
-    const q = wCurve(gap, (f - y0) / (1 - y0)) * nar, eL = wCurve(L, f) * w, eR = wCurve(R, f) * w, wv = Math.min(1, q / .05) * .007 * Math.sin(f * 8), tL = Math.min(eL, (.5 - q * .94 + wv) * w), tR = Math.max(eR, (.5 + q * 1.06 + wv) * w);
+    const q = half ? (zip ? Math.max(0, wCurve([[0, .08], [.09, .105], [.2, .072], [.4, 0], [1, 0]], (f - y0) / (1 - y0))) : 0) : wCurve(gap, (f - y0) / (1 - y0)) * nar, eL = wCurve(L, f) * w, eR = wCurve(R, f) * w, wv = Math.min(1, q / .05) * .007 * Math.sin(f * 8), tL = Math.min(eL, (.5 - q * .94 + wv) * w), tR = Math.max(eR, (.5 + q * 1.06 + wv) * w);
+    if (half && q < .001 && eR - eL < w * .03) return null;   // 잠근 자리는 원래 사진 그대로
     return [[0, sL, 0, sL], [sL, tL, sL, eL], [tR, sR, eR, sR], [sR, w, sR, w]]; });
 }
 /* 그늘: 위에 걸친 옷이 아래 옷에만 드리우는 그림자 + 옷 가장자리를 살짝 어둡게(둥근 몸) + 발밑 그림자 */
@@ -5006,13 +5007,14 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
   const key = wKey(c), hit = W_CACHE.get(key); if (hit) return hit;
   const DY = (c.o && WPT[c.o.id]?.dy) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
   const fit = async (it, cm, wx = it.cat === 'outer' ? .95 : .93) => { const s = await wSrc(it), h = cm * K, w = s.w * h / s.h * wx; if (s.hq) return wShrink(s.cv, s.x, s.y, s.w, s.h, w, h); const o = wCanvas(w, h), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(s.cv, s.x, s.y, s.w, s.h, 0, 0, o.width, o.height); return o; };
+  const lift = (cv, a) => { const g = cv.getContext('2d'), t = wCanvas(1, 1).getContext('2d'); t.drawImage(cv, cv.width * .3, cv.height * .35, cv.width * .4, cv.height * .3, 0, 0, 1, 1); const p = t.getImageData(0, 0, 1, 1).data; if (p[3] > 200 && p[0] * .3 + p[1] * .59 + p[2] * .11 < 34) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,' + a + ')'; g.fillRect(0, 0, cv.width, cv.height); g.restore(); } return cv; };   // 아주 까만 옷은 살짝 밝혀서 위아래가 한 덩어리로 안 보이게
   const lay = (it, cv, x, y, back) => { if (it) cv.dataset.id = it.id; if (back) cv.className = 'back'; x = Math.round(x); y = Math.round(y); out.K = K; out.push({ cv, px: x, py: y, x: x / FW * 100, y: y / FH * 100, w: cv.width / FW * 100, h: cv.height / FH * 100 }); };
   const wrap = !!c.o && wCm(c.o) >= 84 && !wClosed(c.o), B = await fit(c.b, wCm(c.b), wrap ? .79 : .84); let O = c.o ? await fit(c.o, wCm(c.o)) : null; if (wrap) O = wWrap(O, B, Math.round((O.width - B.width) / 2), (43 + DY) * K - OT, K); const mid0 = c.mid, oC = c.o && wClosed(c.o), ox = O ? CX - O.width / 2 : 0;
   if (O && !oC) { const b = wCanvas(O.width, O.height), g = b.getContext('2d'); g.drawImage(O, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(14,13,12,.58)'; g.fillRect(0, 0, b.width, b.height); lay(null, b, ox, OT, true); }   // 겉옷 안감
   lay(c.b, B, CX - B.width / 2, (43 + DY) * K);
   const clip = (cv, x, y) => { if (!O) return cv;   // 겉옷 밖으로 소매가 삐져나오지 않게, 겉옷보다 긴 밑단만 몸통 폭으로
     const o = wCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(O, ox - x, OT - y); const hy = OT + O.height * .96 - y; if (hy < cv.height) g.fillRect(cv.width * .23, hy, cv.width * .54, cv.height - hy); g.globalCompositeOperation = 'source-in'; g.drawImage(cv, 0, 0); return o; };
-  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lay(c.t, clip(T, tx, ty), tx, ty);
+  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .085); lay(c.t, clip(T, tx, ty), tx, ty);
   if (!O) { const a = T.getContext('2d').getImageData(0, 0, T.width, T.height).data, p = B.getContext('2d'), ox2 = tx - (CX - B.width / 2), oy = (43 + DY) * K - ty; let hem = T.height - 1; const mid = Math.round(T.width / 2); while (hem > 0 && a[(hem * T.width + mid) * 4 + 3] < 128) hem--;   // 상의 밑단 위로 바지 허리가 옆으로 튀어나오지 않게
     const P = p.getImageData(0, Math.round(hem + 12 * K - oy), B.width, 1).data; let pl = 0, pr = B.width - 1; while (pl < pr && P[pl * 4 + 3] < 128) pl++; while (pr > pl && P[pr * 4 + 3] < 128) pr--;
     for (let y = Math.round(oy); y < hem + 12 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = 0, q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (15 * K))), e = 1 - (1 - t) ** 1.45, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
@@ -5040,7 +5042,7 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
     g.globalCompositeOperation = 'source-atop'; const G = g.createLinearGradient(0, up, 0, up + d * h); G.addColorStop(0, 'rgba(0,0,0,.10)'); G.addColorStop(1, 'rgba(0,0,0,.0)'); g.fillStyle = G; g.fillRect(l * w, up, (r - l) * w, d * h);
     lay(I, clip(o, tx, ty - up), tx, ty - up);
   }
-  for (const [it, cv0] of [[mid0, null], [c.o, O]]) { if (!it) continue; const cv = cv0 || await fit(it, wCm(it)), x = CX - cv.width / 2, y = it === mid0 ? TOP + .8 * K : OT, op = wClosed(it) ? cv : wOpen(cv, it, it === mid0 && c.o ? .6 : wrap ? .74 : 1); lay(it, it === mid0 ? clip(op, x, y) : op, x, y); }
+  for (const [it, cv0] of [[mid0, null], [c.o, O]]) { if (!it) continue; const cv = cv0 || await fit(it, wCm(it)), x = CX - cv.width / 2, y = it === mid0 ? TOP + .8 * K : OT, op = wClosed(it) ? cv : wOpen(cv, it, wrap ? (mid0 ? .95 : .74) : 1, it === mid0 && !!c.o); lay(it, it === mid0 ? clip(op, x, y) : op, x, y); }
   let floor = FH - 2.5 * K; if (c.s && isCut(c.s)) { const s = await wShoes(c.s, B, CX - B.width / 2, (43 + DY) * K, K); lay(c.s, s.cv, 0, s.y); floor = s.sole; }
   wShade(out, FW, FH, K, floor);
   if (W_CACHE.size > 6) W_CACHE.delete(W_CACHE.keys().next().value); W_CACHE.set(key, out); return out;
@@ -7403,6 +7405,10 @@ async function importUpdate(d) {
   for (const it of Array.isArray(d.addItems) ? d.addItems : []) { if (!it?.id || !it.photo || state.items.some(i => i.id === it.id) || !(SUBS[it.cat] || []).some(x => x[0] === it.sub)) continue;
     await dbPut('items', { styles: [], fit: 'regular', lastWorn: null, createdAt: Date.now(), ...it }); na++; }
   if (na) { state.items = await dbAll('items'); try { await processPhotos(); } catch {} }
+  let nia = 0;   // v3.10 추구미 사진을 업데이트 파일로 받기 (같은 id가 있으면 건너뜀, 있던 사진과 ♥는 그대로)
+  if (Array.isArray(d.inspoNew) && d.inspoNew.length) { const have = new Set((await dbAll('inspo')).map(x => x.id));
+    for (const x of d.inspoNew) { if (!x?.id || have.has(x.id) || !/^data:image\//.test(x.photo || '')) continue; await dbPut('inspo', x); have.add(x.id); nia++; }
+    if (nia) await loadLiked(); }
   let nc = 0;   // v3.9 옷 사진 바꾸기: { 옷id: { cut, photo? } }. 쓰던 사진은 before에 한 번 남겨 둠
   for (const [id, f] of Object.entries(d.cuts || {})) { const it = state.items.find(i => i.id === id); if (!it || !/^data:image\/(png|webp);/.test(f?.cut || '')) continue;
     if (!it.before) it.before = { photo: it.photo, cut: it.cut || null }; it.cut = f.cut; if (/^data:image\//.test(f.photo || '')) it.photo = f.photo; it.noCut = false; it.cutV = 1; it.tone = { e: 0, w: 0 }; delete it.adj; delete it.adjKey; delete it.real; it.trimSig = cutSig(it.cut); await dbPut('items', it); nc++; }
@@ -7432,7 +7438,7 @@ async function importUpdate(d) {
   }
   state.items = await dbAll('items');
   const ntc = d.tagCheck ? tcImport(d.tagCheck) : 0;   // v2.67 D1-b 태그 확인 목록
-  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', n.gar ? '사진 속 옷 ' + n.gar + '장' : '', n.gap ? '살 옷 답 ' + n.gap + '개' : '', nl ? '평가 ' + nl + '개' : '', nc ? '옷 사진 ' + nc + '벌' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.tagH ? '태그 확인 ' + n.tagH + '장' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
+  const parts = [ntc ? '태그 확인 사진 ' + ntc + '장' : '', nr ? '지운 옷 기록 ' + nr + '곳을 남긴 옷으로 옮김' : '', n.picks ? (d.picks.date === todayStr() ? '오늘' : d.picks.date === todayStr(1) ? '내일' : d.picks.date.slice(5).replace('-', '/')) + ' 코디 ' + n.picks + '안' : '', n.notes ? '코멘트 ' + n.notes + '개' : '', n.gar ? '사진 속 옷 ' + n.gar + '장' : '', n.gap ? '살 옷 답 ' + n.gap + '개' : '', nl ? '평가 ' + nl + '개' : '', nia ? '추구미 사진 ' + nia + '장' : '', nc ? '옷 사진 ' + nc + '벌' : '', n.fixes ? '옷 정리 ' + n.fixes + '벌' : '', ni ? '추구미 설명 ' + ni + '장' : '', nt ? '추구미 사진 분석 ' + nt + '장' : '', na ? '새 옷 ' + na + '벌' : '', np ? '추구미 정리' + (nd ? '(같은 코디 ' + nd + '장 묶음)' : '') : '', d.taste ? '취향 메모' : '', n.skips ? '별로인 조합 ' + n.skips + '개' : '', n.likes ? '좋아하는 조합 ' + n.likes + '개' : '', n.outfits ? '코디북 ' + n.outfits + '개' : '', n.inspoDel ? '추구미 사진 ' + n.inspoDel + '장 지움' : '', n.tagH ? '태그 확인 ' + n.tagH + '장' : '', n.skipFix ? '별로 기록 보강 ' + n.skipFix + '건' : '', n.fixMiss ? '못 찾은 기록 ' + n.fixMiss + '건' : ''].filter(Boolean);
   toast(parts.length ? parts.join(', ') + ' 반영했어요' : nk ? 'Claude가 받은 사진 ' + nk + '장을 맞춰 뒀어요. 다음 가벼운 백업부터 작아져요' : '반영할 내용이 없었어요');
   recompute(); renderInspo();
 }
