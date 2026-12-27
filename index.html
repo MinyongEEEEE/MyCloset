@@ -607,7 +607,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.13</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.14</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -4795,6 +4795,7 @@ const WPT = { mx68b8xxntk36: { sk: '#24262b' }, mx68bazf7rglb: { sk: '#16263d' }
   mxscc6en9nlny: { L: [[0, .43], [.12, .435], [.2, .42], [.26, .42], [.31, .5], [1, .5]], R: [[0, .58], [.1, .57], [.14, .55], [.18, .5], [1, .5]] },
   mx7h95fmei8ls: { L: [[0, .42], [.15, .435], [.26, .48], [.3, .47], [1, .47]], R: [[0, .58], [.15, .565], [.26, .505], [.3, .475], [1, .475]] },
   mx5z1yy4x7bfv: { L: [[0, .42], [.07, .425], [.16, .485], [.2, .475], [1, .475]], R: [[0, .575], [.07, .57], [.16, .51], [.2, .48], [1, .48]] },
+  mx5z1sp52lnqj: { dy: 5, y0: .068, L: [[0, .405], [.075, .405], [.112, .432], [.16, .44], [.2, .497], [1, .497]], R: [[0, .60], [.075, .60], [.112, .583], [.16, .565], [.2, .503], [1, .503]] },
   mx69066wkns0t: { L: [[0, .45], [.05, .47], [.09, .497], [1, .497]], R: [[0, .56], [.05, .53], [.09, .503], [1, .503]] },
   mx7h90avxux7h: { L: [[0, .42], [.12, .43], [.33, .455], [1, .455]], R: [[0, .62], [.12, .60], [.33, .50], [1, .50]] },
   mx7h96boc1mt7: { L: [[0, .42], [.2, .44], [.4, .495], [1, .495]], R: [[0, .60], [.2, .57], [.4, .505], [1, .505]] },
@@ -4935,14 +4936,15 @@ function wRows(src, fn) {   // 한 줄씩 [나갈 왼, 나갈 오, 원래 왼, �
     for (let x = 0; x < w; x++) { const j = x * 4, q = a[j + 3], i = (y * w + x) * 4; if (q < .5) continue; d[i] = a[j] / q; d[i + 1] = a[j + 1] / q; d[i + 2] = a[j + 2] / q; d[i + 3] = Math.min(255, q); } }
   g.putImageData(D, 0, 0); return o;
 }
-function wOpen(src, it, nar = 1, half = false) {   // 앞을 엶: 한 줄씩 여밈선을 바깥으로 당김
-  const w = src.width, h = src.height, p = WPT[bid(it)] || {}, hood = /후드/.test(it.sub + (it.memo || '')), long = h / w > 1.35;
+const wHigh = i => !!i && /하이넥|스탠드|집업|후드/.test(i.sub + (i.memo || '')) && !wClosed(i);   // 깃이 서는 안쪽 겉옷
+function wOpen(src, it, nar = 1, half = false, neck = 0) {   // 앞을 엶: 한 줄씩 여밈선을 바깥으로 당김
+  const w = src.width, h = src.height, p = WPT[bid(it)] || {}, hood = /후드|더플/.test(it.sub + (it.memo || '')), long = h / w > 1.35;
   const v = hood ? .2 : /스탠드|하이넥|가디건|집업/.test(it.sub + (it.memo || '')) ? .1 : .17, y0 = p.y0 ?? (hood ? .06 : 0);
   const L = p.L || [[0, .43], [v * .6, .45], [v, .497], [1, .497]], R = p.R || [[0, .57], [v * .6, .55], [v, .503], [1, .503]];
   const gap = long ? [[0, 0], [.06, .045], [.2, .125], [.4, .15], [.7, .172], [1, .215]] : [[0, 0], [.08, .03], [.3, .085], [.7, .10], [1, .13]];
   const sL = .17 * w, sR = .83 * w, zip = half && (/집업|지퍼|스탠드|하이넥|블루종|플리스/.test(it.memo || '') || !/가디건|데님|트러커/.test(it.sub + (it.memo || '')));   // 코트 안에 입은 겉옷: 지퍼·단추를 가슴까지 올려 입은 모양(가디건은 다 잠금)
   return wRows(src, y => { const f = y / h; if (f < y0) return null;
-    const q = half ? (zip ? Math.max(0, wCurve([[0, .08], [.09, .105], [.2, .072], [.4, 0], [1, 0]], (f - y0) / (1 - y0))) : 0) : wCurve(gap, (f - y0) / (1 - y0)) * nar, eL = wCurve(L, f) * w, eR = wCurve(R, f) * w, wv = Math.min(1, q / .05) * .007 * Math.sin(f * 8), tL = Math.min(eL, (.5 - q * .94 + wv) * w), tR = Math.max(eR, (.5 + q * 1.06 + wv) * w);
+    const q = half ? (zip ? Math.max(0, wCurve(hood ? [[0, .08], [.09, .105], [.2, .072], [.4, 0], [1, 0]] : [[0, .03], [.06, .034], [.15, .036], [.3, 0], [1, 0]], (f - y0) / (1 - y0))) : 0) : wCurve(gap, (f - y0) / (1 - y0)) * nar + neck * wCurve([[0, .55], [.05, 1], [.16, .8], [.3, 0], [1, 0]], (f - y0) / (1 - y0)), eL = wCurve(L, f) * w, eR = wCurve(R, f) * w, wv = Math.min(1, q / .05) * .007 * Math.sin(f * 8), tL = Math.min(eL, (.5 - q * .94 + wv) * w), tR = Math.max(eR, (.5 + q * 1.06 + wv) * w);
     if (half && q < .001 && eR - eL < w * .03) return null;   // 잠근 자리는 원래 사진 그대로
     return [[0, sL, 0, sL], [sL, tL, sL, eL], [tR, sR, eR, sR], [sR, w, sR, w]]; });
 }
@@ -5012,18 +5014,22 @@ const POLO = {
   mx6908vs8a73c: { L: [[.437, .012], [.449, .058], [.469, .09], [.493, .118]], R: [[.575, .012], [.563, .05], [.54, .087], [.506, .12]], s: .046, e: .192, b: [.501, .148, .011] },
   mx6907o3xsl9o: { L: [[.422, .008], [.431, .05], [.454, .10], [.494, .145]], R: [[.578, .009], [.569, .044], [.543, .094], [.503, .143]], s: .058, e: .212, b: [.498, .172, .013] },
   mx68b6afx8gfi: { L: [[.382, .007], [.396, .057], [.431, .114], [.494, .161]], R: [[.612, .007], [.601, .048], [.572, .11], [.517, .162]], s: .056, e: .213, b: [.496, .175, .02] } };
-function poloOpen(T, q) {   // 단추 자리를 옷감으로 덮고, 가운데를 좌우로 벌림. 벌어진 뒤의 카라 안쪽 선을 돌려줌
+function poloOpen(T, q, bare) {   // 단추 자리를 옷감으로 덮고, 가운데를 좌우로 벌림. 벌어진 뒤의 카라 안쪽 선을 돌려줌
   const w = T.width, h = T.height, g = T.getContext('2d'), C = wCanvas(w, h), [bx, by, br] = q.b, B = Math.ceil(br * w), ym = q.L.at(-1)[1], sx = (q.L.at(-1)[0] + q.R.at(-1)[0]) / 2 * w, H = .03 * w, A = .15 * w;
   g.drawImage(T, bx * w - B, by * h + B * 1.15, B * 2, B * 1.3, bx * w - B, by * h - B, B * 2, B * 2); C.getContext('2d').drawImage(T, 0, 0);
   const hw = y => y <= q.s || y >= q.e ? 0 : y < ym ? H * Math.pow((y - q.s) / (ym - q.s), 1.1) : H * Math.pow(1 - (y - ym) / (q.e - ym), .75);
   const y0 = Math.floor(q.s * h), y1 = Math.ceil(q.e * h); g.clearRect(sx - A, y0, A * 2, y1 - y0);
   for (let y = y0; y < y1; y++) { const d = hw(y / h); g.drawImage(C, sx - A, y, A, 1, sx - A, y, A - d, 1); g.drawImage(C, sx, y, A, 1, sx + d, y, A - d, 1); }
   const mv = (x, y, z) => { const d = hw(y); x *= w; return z ? sx + A - (sx + A - x) * (A - d) / A : sx - A + (x - sx + A) * (A - d) / A; }, edge = z => { const P = z ? q.R : q.L, o = []; for (let y = q.s; y <= q.e + 1e-6; y += .004) { let k = 0; while (k < P.length - 2 && P[k + 1][1] < y) k++; const [a, b] = [P[k], P[k + 1]], t = Math.min(1, (y - a[1]) / (b[1] - a[1])), x = y >= P.at(-1)[1] ? sx / w : a[0] + (b[0] - a[0]) * t; o.push([mv(x, y, z), y * h]); } return o; };
-  const p = C.getContext('2d').getImageData(Math.round(sx), Math.round((q.s + .02) * h), 1, 1).data; return { l: edge(0), r: edge(1), dk: 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .55)) + ')' };
+  const l0 = edge(0), r0 = edge(1), [px, py] = bare ? [sx + .02 * w, (q.s + (ym - q.s) * .55) * h] : [sx, (q.s + .02) * h], p = C.getContext('2d').getImageData(Math.round(px), Math.round(py), 1, 1).data;
+  if (bare) { const cL = q.L, cR = q.R, at = (P, y) => { let k = 0; while (k < P.length - 2 && P[k + 1][1] < y) k++; const t = Math.max(0, Math.min(1, (y - P[k][1]) / (P[k + 1][1] - P[k][1]))); return (P[k][0] + (P[k + 1][0] - P[k][0]) * t) * w; }, V = new Path2D(); g.save();   // 받쳐 입은 티가 없으면 옷 안쪽이 보이게
+    l0.forEach((e, i) => i ? V.lineTo(...e) : V.moveTo(...e)); r0.slice().reverse().forEach(e => V.lineTo(...e)); V.closePath(); g.clip(V); const c1 = 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .92)) + ')', c2 = 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .62)) + ')', G = g.createLinearGradient(0, ym * h * .75, 0, y1); G.addColorStop(0, c1); G.addColorStop(1, c2); g.fillStyle = G; g.fillRect(sx - A, y0, A * 2, y1 - y0);
+    const y9 = Math.floor((q.s + (ym - q.s) * .72) * h); for (let i = 0; i < l0.length - 1; i++) { const y = Math.round(l0[i][1]), y2 = Math.min(y9, Math.round(l0[i + 1][1])); for (let z = y; z < y2; z++) { const a = at(cL, z / h), b = at(cR, z / h); g.globalAlpha = Math.min(1, (y9 - z) / (h * .012)); g.drawImage(C, a, z, b - a, 1, l0[i][0], z, r0[i][0] - l0[i][0], 1); } } g.restore(); g.save(); g.globalCompositeOperation = 'destination-over'; g.fillStyle = c2; g.fillRect(sx - A * .5, y0, A, y1 - y0 + 1); g.restore(); }
+  return { l: l0, r: r0, dk: 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .55)) + ')' };
 }
 async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버스 한 장씩
   const key = wKey(c), hit = W_CACHE.get(key); if (hit) return hit;
-  const DY = (c.o && WPT[bid(c.o)]?.dy) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
+  const DY = (c.o && (WPT[bid(c.o)]?.dy ?? (/더플/.test(c.o.memo || '') ? 5 : 0))) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
   const fit = async (it, cm, wx = it.cat === 'outer' ? .95 : .93) => { const s = await wSrc(it), h = cm * K, w = s.w * h / s.h * wx; if (s.hq) return wShrink(s.cv, s.x, s.y, s.w, s.h, w, h); const o = wCanvas(w, h), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(s.cv, s.x, s.y, s.w, s.h, 0, 0, o.width, o.height); return o; };
   const lift = (cv, a) => { const g = cv.getContext('2d'), t = wCanvas(1, 1).getContext('2d'); t.drawImage(cv, cv.width * .3, cv.height * .35, cv.width * .4, cv.height * .3, 0, 0, 1, 1); const p = t.getImageData(0, 0, 1, 1).data; if (p[3] > 200 && p[0] * .3 + p[1] * .59 + p[2] * .11 < 34) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,' + a + ')'; g.fillRect(0, 0, cv.width, cv.height); g.restore(); } return cv; };   // 아주 까만 옷은 살짝 밝혀서 위아래가 한 덩어리로 안 보이게
   const lay = (it, cv, x, y, back) => { if (it) cv.dataset.id = it.id; if (back) cv.className = 'back'; x = Math.round(x); y = Math.round(y); out.K = K; out.push({ cv, px: x, py: y, x: x / FW * 100, y: y / FH * 100, w: cv.width / FW * 100, h: cv.height / FH * 100 }); };
@@ -5032,7 +5038,7 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
   lay(c.b, B, CX - B.width / 2, (43 + DY) * K);
   const clip = (cv, x, y) => { if (!O) return cv;   // 겉옷 밖으로 소매가 삐져나오지 않게, 겉옷보다 긴 밑단만 몸통 폭으로
     const o = wCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(O, ox - x, OT - y); const hy = OT + O.height * .96 - y; if (hy < cv.height) g.fillRect(cv.width * .23, hy, cv.width * .54, cv.height - hy); g.globalCompositeOperation = 'source-in'; g.drawImage(cv, 0, 0); return o; };
-  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); const PO = (c.in || c.u) && POLO[bid(c.t)] && poloOpen(T, POLO[bid(c.t)]); lay(c.t, clip(T, tx, ty), tx, ty);
+  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); const PO = POLO[bid(c.t)] && poloOpen(T, POLO[bid(c.t)], !(c.in || c.u)); lay(c.t, clip(T, tx, ty), tx, ty);
   if (!O) { const a = T.getContext('2d').getImageData(0, 0, T.width, T.height).data, p = B.getContext('2d'), ox2 = tx - (CX - B.width / 2), oy = (43 + DY) * K - ty; let hem = T.height - 1; const mid = Math.round(T.width / 2); while (hem > 0 && a[(hem * T.width + mid) * 4 + 3] < 128) hem--;   // 상의 밑단 위로 바지 허리가 옆으로 튀어나오지 않게
     const P = p.getImageData(0, Math.round(hem + 12 * K - oy), B.width, 1).data; let pl = 0, pr = B.width - 1; while (pl < pr && P[pl * 4 + 3] < 128) pl++; while (pr > pl && P[pr * 4 + 3] < 128) pr--;
     for (let y = Math.round(oy); y < hem + 12 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = 0, q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (15 * K))), e = 1 - (1 - t) ** 1.45, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
@@ -5066,7 +5072,7 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
     if (!PO) { g.globalCompositeOperation = 'source-atop'; const G = g.createLinearGradient(0, up, 0, up + d * h); G.addColorStop(0, 'rgba(0,0,0,.10)'); G.addColorStop(1, 'rgba(0,0,0,.0)'); g.fillStyle = G; g.fillRect(l * w, up, (r - l) * w, d * h); }
     lay(I, clip(o, tx, ty - up), tx, ty - up);
   }
-  for (const [it, cv0] of [[mid0, null], [c.o, O]]) { if (!it) continue; const cv = cv0 || await fit(it, wCm(it)), x = CX - cv.width / 2, y = it === mid0 ? TOP + .8 * K : OT, op = wClosed(it) ? cv : wOpen(cv, it, wrap ? (mid0 ? .95 : .74) : 1, it === mid0 && !!c.o); lay(it, it === mid0 ? clip(op, x, y) : op, x, y); }
+  for (const [it, cv0] of [[mid0, null], [c.o, O]]) { if (!it) continue; const cv = cv0 || await fit(it, wCm(it)), x = CX - cv.width / 2, y = it === mid0 ? TOP + .8 * K : OT, op = wClosed(it) ? cv : wOpen(cv, it, wrap ? (mid0 ? .95 : .74) : 1, it === mid0 && !!c.o, it === c.o && wHigh(mid0) ? .045 : 0); lay(it, it === mid0 ? clip(op, x, y) : op, x, y); }
   let floor = FH - 2.5 * K; if (c.s && isCut(c.s)) { const s = await wShoes(c.s, B, CX - B.width / 2, (43 + DY) * K, K); lay(c.s, s.cv, 0, s.y); floor = s.sole; }
   wShade(out, FW, FH, K, floor);
   if (c.mini) return out; if (W_CACHE.size > 6) W_CACHE.delete(W_CACHE.keys().next().value); W_CACHE.set(key, out); return out;
