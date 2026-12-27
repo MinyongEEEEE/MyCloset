@@ -368,6 +368,8 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 .buyc .bn{position:absolute;left:10px;right:10px;bottom:9px;z-index:1;color:#fff;font-weight:700;font-size:14px;line-height:1.3;white-space:normal}
 .buyc .bc{display:block;font-size:10.5px;font-weight:600;letter-spacing:.06em;opacity:.8;margin-bottom:2px}
 .buyc{cursor:pointer}
+.recs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -4px;padding:2px 4px 6px;-webkit-overflow-scrolling:touch}.rec{flex:0 0 91%;scroll-snap-align:start;border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.recf{display:grid;grid-template-columns:repeat(3,1fr);background:var(--tile)}.recf .board{border-radius:0;aspect-ratio:9/14}.recb{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}.recb b{font-size:17px}.recb p{margin:0;font-size:13.5px;line-height:1.55}.recb .row,.recb .chips{margin-top:auto;padding-top:4px}.recb .row .btn{flex:1;padding-left:4px;padding-right:4px}.rect{align-self:flex-start;background:var(--ink);color:var(--card);border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700}
 .buyc .bskip{position:absolute;left:6px;top:6px;z-index:2;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:13px;line-height:1}
 .buyc .bgot{position:absolute;right:6px;top:6px;z-index:2;height:28px;padding:0 10px;border-radius:999px;border:0;background:rgba(255,255,255,.92);color:#15161a;font-size:12px;font-weight:700}
 .buyimg{width:100%;aspect-ratio:4/5;max-height:44vh;object-fit:cover;border-radius:16px;display:block;background:var(--soft)}
@@ -605,7 +607,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.12</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.13</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -4851,7 +4853,7 @@ function wClean(D, b, cat) {
 }
 const wClosed = it => /하프 ?스냅|하프 ?집업|풀오버|아노락/.test((it.memo || '') + it.sub);   // 앞이 안 열리는 겉옷
 const wCm = (it, as) => {   // 대략의 총장
-  const s = it.sub + ' ' + (it.memo || ''), L = it.length; if (WPT[it.id]?.cm) return WPT[it.id].cm;
+  const s = it.sub + ' ' + (it.memo || ''), L = it.length; if (WPT[bid(it)]?.cm) return WPT[bid(it)].cm;
   if (it.cat === 'bottom') return L === 'crop' ? 94 : /반바지|쇼츠/.test(s) ? 52 : 102;
   if (it.cat === 'outer') return /코트|롱패딩|패딩/.test(it.sub) && L === 'long' ? 114 : /코트/.test(it.sub) ? (L === 'crop' ? 76 : 88) : L === 'crop' ? 64 : L === 'long' ? 90 : 69;
   if (as === 'in') return 73; if (as === 'u') return 70;
@@ -4889,7 +4891,7 @@ async function wSrc(it, raw = true) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let a = A[i]; if (!a) continue;
     if (x) a = Math.min(a, A[i - 1]); else a = 0; if (x < w - 1) a = Math.min(a, A[i + 1]); else a = 0; if (y) a = Math.min(a, A[i - w]); else a = 0; if (y < h - 1) a = Math.min(a, A[i + w]); else a = 0;
     d[i * 4 + 3] = a; if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-  const sk = WPT[it.id]?.sk; if (sk) { const n = parseInt(sk.slice(1), 16), H = y1 - y0, B = x1 - x0;
+  const sk = WPT[bid(it)]?.sk; if (sk) { const n = parseInt(sk.slice(1), 16), H = y1 - y0, B = x1 - x0;
     const ok = (x, y) => { const i = (y * w + x) * 4, a = d[i], b = d[i + 1], c = d[i + 2]; return y >= y0 && y < y0 + H * .15 && x > x0 + B * .3 && x < x0 + B * .7 && a > b + 6 && b > c && a > 75; }, seen = new Set(), Q = []; for (let y = y0; y < y0 + H * .05; y++) for (let x = Math.round(x0 + B * .45); x < x0 + B * .55; x++) if (ok(x, y)) Q.push([x, y]);   // 목 가운데서 이어진 살만
     while (Q.length) { const [x, y] = Q.pop(), k = y * w + x; if (seen.has(k) || !ok(x, y)) continue; seen.add(k); Q.push([x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]); }
     for (const k of seen) for (const q of [k, k - 1, k + 1, k - w, k + w]) { const f = .75 + .25 * ((q / w | 0) - y0) / (H * .15), i = q * 4; if (i < 0 || d[i + 3] < 40) continue; d[i] = (n >> 16) * f; d[i + 1] = (n >> 8 & 255) * f; d[i + 2] = (n & 255) * f; } }
@@ -4934,7 +4936,7 @@ function wRows(src, fn) {   // 한 줄씩 [나갈 왼, 나갈 오, 원래 왼, �
   g.putImageData(D, 0, 0); return o;
 }
 function wOpen(src, it, nar = 1, half = false) {   // 앞을 엶: 한 줄씩 여밈선을 바깥으로 당김
-  const w = src.width, h = src.height, p = WPT[it.id] || {}, hood = /후드/.test(it.sub + (it.memo || '')), long = h / w > 1.35;
+  const w = src.width, h = src.height, p = WPT[bid(it)] || {}, hood = /후드/.test(it.sub + (it.memo || '')), long = h / w > 1.35;
   const v = hood ? .2 : /스탠드|하이넥|가디건|집업/.test(it.sub + (it.memo || '')) ? .1 : .17, y0 = p.y0 ?? (hood ? .06 : 0);
   const L = p.L || [[0, .43], [v * .6, .45], [v, .497], [1, .497]], R = p.R || [[0, .57], [v * .6, .55], [v, .503], [1, .503]];
   const gap = long ? [[0, 0], [.06, .045], [.2, .125], [.4, .15], [.7, .172], [1, .215]] : [[0, 0], [.08, .03], [.3, .085], [.7, .10], [1, .13]];
@@ -4986,7 +4988,7 @@ const WSHOE = { mx5z1nsjlh65n: [1, 0.42, '31,0 39,13 39.5,21 43,30 46,38 50,42 5
   mx7jxfw96zei6: [1, 0.42, '0,9 31,9 38,13.5 44,16 50,20 52,26 53,33 57,41 62,48.5 68,55 73,59 79,67 82,75 80,82.5 75,89.5 63,94.5 49,94 32,89 16,79.5 2,71 0,60'],
   my33htm23d7x2: [-1, 0.36, '72,0 66,8 62,16 57.5,25 54,33 49,39.5 44,44 38,47.5 32.5,50 29.5,55 28.5,66 32,76 37,83.5 44,86.5 52,90 62,95 74,94 84,89.5 99,84 100,60 95,10 85,10'] };
 async function wShoes(it, B, bx, by, K) {   // 바짓단 앞으로 신발이 나오게: 바짓단이 발등에 걸친 선까지만 신발을 그림
-  const s = await wSrc(it), P = WSHOE[it.id], bw = B.width, bh = B.height, A = B.getContext('2d').getImageData(0, Math.max(0, Math.round(bh * .93)), bw, Math.max(1, Math.round(bh * .02))).data, n = A.length / 4 / bw, on = x => { let c = 0; for (let y = 0; y < n; y++) if (A[(y * bw + x) * 4 + 3] > 128) c++; return c > n / 2; };
+  const s = await wSrc(it), P = WSHOE[bid(it)], bw = B.width, bh = B.height, A = B.getContext('2d').getImageData(0, Math.max(0, Math.round(bh * .93)), bw, Math.max(1, Math.round(bh * .02))).data, n = A.length / 4 / bw, on = x => { let c = 0; for (let y = 0; y < n; y++) if (A[(y * bw + x) * 4 + 3] > 128) c++; return c > n / 2; };
   let l = 0, r = bw - 1; while (l < r && !on(l)) l++; while (r > l && !on(r)) r--; let a = 0, b = 0, st = -1;   // 두 다리 사이 빈틈
   for (let x = l; x <= r; x++) { const v = on(x); if (!v && st < 0) st = x; if (v && st >= 0) { if (x - st > b - a && st > l + (r - l) * .25 && x < l + (r - l) * .75) { a = st; b = x; } st = -1; } } if (!b) a = b = (l + r) / 2; const b0 = b;
   const legs = [(l + a) / 2, (b + r) / 2].map(x => bx + x), hem = by + bh, H = Math.round(22 * K), cv = wCanvas(100 * K, H), g = cv.getContext('2d'), top = hem - 11 * K; g.imageSmoothingQuality = 'high';
@@ -5021,7 +5023,7 @@ function poloOpen(T, q) {   // 단추 자리를 옷감으로 덮고, 가운데�
 }
 async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버스 한 장씩
   const key = wKey(c), hit = W_CACHE.get(key); if (hit) return hit;
-  const DY = (c.o && WPT[c.o.id]?.dy) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
+  const DY = (c.o && WPT[bid(c.o)]?.dy) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
   const fit = async (it, cm, wx = it.cat === 'outer' ? .95 : .93) => { const s = await wSrc(it), h = cm * K, w = s.w * h / s.h * wx; if (s.hq) return wShrink(s.cv, s.x, s.y, s.w, s.h, w, h); const o = wCanvas(w, h), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(s.cv, s.x, s.y, s.w, s.h, 0, 0, o.width, o.height); return o; };
   const lift = (cv, a) => { const g = cv.getContext('2d'), t = wCanvas(1, 1).getContext('2d'); t.drawImage(cv, cv.width * .3, cv.height * .35, cv.width * .4, cv.height * .3, 0, 0, 1, 1); const p = t.getImageData(0, 0, 1, 1).data; if (p[3] > 200 && p[0] * .3 + p[1] * .59 + p[2] * .11 < 34) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,255,255,' + a + ')'; g.fillRect(0, 0, cv.width, cv.height); g.restore(); } return cv; };   // 아주 까만 옷은 살짝 밝혀서 위아래가 한 덩어리로 안 보이게
   const lay = (it, cv, x, y, back) => { if (it) cv.dataset.id = it.id; if (back) cv.className = 'back'; x = Math.round(x); y = Math.round(y); out.K = K; out.push({ cv, px: x, py: y, x: x / FW * 100, y: y / FH * 100, w: cv.width / FW * 100, h: cv.height / FH * 100 }); };
@@ -5030,13 +5032,13 @@ async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버�
   lay(c.b, B, CX - B.width / 2, (43 + DY) * K);
   const clip = (cv, x, y) => { if (!O) return cv;   // 겉옷 밖으로 소매가 삐져나오지 않게, 겉옷보다 긴 밑단만 몸통 폭으로
     const o = wCanvas(cv.width, cv.height), g = o.getContext('2d'); g.drawImage(O, ox - x, OT - y); const hy = OT + O.height * .96 - y; if (hy < cv.height) g.fillRect(cv.width * .23, hy, cv.width * .54, cv.height - hy); g.globalCompositeOperation = 'source-in'; g.drawImage(cv, 0, 0); return o; };
-  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); const PO = (c.in || c.u) && POLO[c.t.id] && poloOpen(T, POLO[c.t.id]); lay(c.t, clip(T, tx, ty), tx, ty);
+  const T = await fit(c.t, wCm(c.t), /반팔티/.test(c.t.sub) ? 1.03 : .93), tx = CX - T.width / 2, ty = TOP + (O ? 1.5 * K : 0); lift(T, .03); const PO = (c.in || c.u) && POLO[bid(c.t)] && poloOpen(T, POLO[bid(c.t)]); lay(c.t, clip(T, tx, ty), tx, ty);
   if (!O) { const a = T.getContext('2d').getImageData(0, 0, T.width, T.height).data, p = B.getContext('2d'), ox2 = tx - (CX - B.width / 2), oy = (43 + DY) * K - ty; let hem = T.height - 1; const mid = Math.round(T.width / 2); while (hem > 0 && a[(hem * T.width + mid) * 4 + 3] < 128) hem--;   // 상의 밑단 위로 바지 허리가 옆으로 튀어나오지 않게
     const P = p.getImageData(0, Math.round(hem + 12 * K - oy), B.width, 1).data; let pl = 0, pr = B.width - 1; while (pl < pr && P[pl * 4 + 3] < 128) pl++; while (pr > pl && P[pr * 4 + 3] < 128) pr--;
     for (let y = Math.round(oy); y < hem + 12 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = 0, q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (15 * K))), e = 1 - (1 - t) ** 1.45, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
   const I = c.in || c.u;   // 속에 받친 옷: 목 안쪽 + 밑단·소매 띠
   if (I) {
-    const isIn = !!c.in, band = isIn || bandShow(c), long = isIn || I.sub === '긴팔티', collar = isIn && (I.collar || /셔츠/.test(I.sub)), v = /브이넥/.test(c.t.memo || ''), N = WPT[c.t.id]?.n || [.385, .615, v ? .16 : .09, v ? 'v' : ''];
+    const isIn = !!c.in, band = isIn || bandShow(c), long = isIn || I.sub === '긴팔티', collar = isIn && (I.collar || /셔츠/.test(I.sub)), v = /브이넥/.test(c.t.memo || ''), N = WPT[bid(c.t)]?.n || [.385, .615, v ? .16 : .09, v ? 'v' : ''];
     const S = await fit(I, wCm(I, isIn ? 'in' : 'u')), w = T.width, h = T.height, pad = Math.round(6 * K), up = Math.round((collar ? 4.2 : 3) * K), o = wCanvas(w, h + pad + up), g = o.getContext('2d'), [l, r, d] = N;
     const M = wCanvas(w, h + pad + up), m = M.getContext('2d'), mk = f => { m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, w, M.height); f(); };   // 보이는 자리
     const sx = (w - S.width) / 2, sy = up - (collar ? 3.4 : -.6) * K;
@@ -6946,6 +6948,115 @@ function buyQueue(pr) {
   const all = [...fresh, ...later];
   return { list: all.slice(0, BUY_SHOW), rest: all.slice(BUY_SHOW), skipped: later.length };
 }
+/* v3.13 이번 주 제안: 사진에 없어도 먼저 권하는 세 벌 (사용자 12-27: "하트친 거 말고 좀 더 적극적으로 추천", "로직을 보완해서 올리자")
+   후보 = 이미 반응이 좋았던 내 옷의 '모양' × 어울리는 '새 색'. 모르는 모양은 권하지 않음
+   빼는 것: 이번 철에 입는 옷 중 거의 같은 색이 이미 있음(실제 색 거리 7 안, 같은 색 이름이면 16 안), 같은 갈래·같은 색 계열이 3벌 이상, '굳이·이미 있어요'라고 한 것, 별로라고 한 색·모양, 같은 종류·색이 반응이 나빴던 것, 최근 4주에 보여준 것
+   세 자리: fit 잘 맞던 옷을 새 색으로 / wake 반응이 약하던 옷을 살리기 / try 추구미에 거의 없던 색
+   코디 추천 점수에는 안 들어감. 한 번에 세 벌, 7일마다 바뀜 */
+const REC_C = {
+  top: [['다크브라운', '브라운', '#4b352b'], ['네이비', '네이비', '#222a3f'], ['딥그린', '그린', '#30493d'], ['버건디', '버건디', '#5a2832'], ['스카이블루', '스카이블루', '#9fb7cc'], ['크림', '크림', '#e6dfcf'], ['라벤더', '퍼플', '#b0a6c2'], ['머스터드', '옐로', '#b98f3e'], ['블랙', '블랙', '#1d1d1f'], ['올리브', '카키', '#5e5d42']],
+  bottom: [['네이비', '네이비', '#272d3e'], ['라이트그레이', '그레이', '#a5a6a8'], ['크림', '크림', '#e3dbc8'], ['다크브라운', '브라운', '#4a382e'], ['올리브', '카키', '#57563f'], ['딥그린', '그린', '#34473d'], ['블랙', '블랙', '#1f1f22'], ['차콜', '차콜', '#44464a']],
+  shoes: [['버건디', '버건디', '#45202a'], ['다크브라운', '브라운', '#3f2b22'], ['네이비', '네이비', '#262c3c'], ['크림', '크림', '#ddd5c4']],
+  outer: [['차콜', '차콜', '#404347'], ['네이비', '네이비', '#20273a'], ['다크브라운', '브라운', '#46352c'], ['올리브', '카키', '#55543f'], ['카멜', '베이지', '#a98659']] };
+const recFam = i => i.cat === 'bottom' ? (i.sub === '청바지' ? 'denim' : i.sub === '코듀로이' ? 'cord' : 'pants') : i.cat === 'shoes' ? (/스니커즈|러닝화/.test(i.sub) ? 'sneaker' : 'shoe') : /코트/.test(i.sub) ? 'coat' : i.cat === 'outer' ? i.sub : i.sub === '폴로셔츠' || (i.collar && /티$/.test(i.sub)) ? 'polo' : isKnit(i) ? 'knit' : /셔츠/.test(i.sub) ? 'shirt' : i.sub;
+const recWho = i => (i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub);
+function recShape(i) {   // 색 이름을 뗀 모양 이름: '차콜 레이어드 라운드넥 니트' → '라운드넥 니트'
+  const cw = [...COLORS.map(c => c[0]), '라이트그레이', '라이트블루', '미드블루', '워시드', '레이어드', '가죽', '울 싱글'].sort((a, b) => b.length - a.length); let t = recWho(i).replace(/\([^)]*\)/g, '').trim();
+  for (let k = 0; k < 4; k++) for (const w of cw) if (t.startsWith(w + ' ')) t = t.slice(w.length).trim(); return t.replace(/스웨터$/, '').trim();
+}
+const recState = () => { const a = ls.get('rec', {}); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; };   // { week, n, picks: [id], seen: { id: 날짜 }, ans: { id: { a, why, at, name } } }
+const recWeek = st => { const t = todayStr(), g = st.week ? dayGap(st.week, t) : -1; return g >= 0 && g < 7 ? st.week : t; };   // 처음 보여준 날부터 7일
+function recCands(own, photos, R, st) {
+  const mon = new Date().getMonth() + 1, cold = mon >= 10 || mon <= 3, ans = Object.entries(st.ans || {}), gap = gapAns(), rate = i => { const [g, b] = R[i.id] || [0, 0]; return (g + 2) / (g + b + 4); }, cnt = i => { const [g, b] = R[i.id] || [0, 0]; return g + b; };
+  const badC = {}, badF = {}; for (const [id, v] of ans) { if (v.a !== 'no') continue; const [, b, c] = id.split('~'), bi = own.find(i => i.id === b), col = c; if (v.why === 'color') badC[(bi?.cat || '') + col] = 1; if (v.why === 'kind' && bi) badF[recFam(bi)] = 1; }
+  const E = {}, KG = k => k === 'turtle' ? 'knit' : k === 'cord' ? 'pants' : k; for (const r of photos) { if (r.dup) continue; const seen = new Set(); for (const g of garOf(r)) for (const k of [(GAR_K[g.k]?.[1] || '') + g.c, KG(g.k) + '|' + g.c]) if (!seen.has(k)) { seen.add(k); E[k] = (E[k] || 0) + 1; } }
+  const out = [], seas = i => i.cat !== 'top' && i.cat !== 'bottom' ? true : cold ? (i.warmth >= 2 && !/반팔|린넨|나일론/.test(i.sub + recWho(i))) : i.warmth <= 2;
+  for (const b of own) {
+    if (!REC_C[b.cat] || !isCut(b) || busy(b) || b.basic || !seas(b) || cnt(b) < 8 || rate(b) < .62 || ['조거팬츠', '청바지', '러닝화', '후드티', '맨투맨'].includes(b.sub) || badF[recFam(b)]) continue;
+    for (const [nm, color, hex] of REC_C[b.cat]) {
+      const id = 'rec~' + b.id + '~' + nm, fam = recFam(b), g = { ...garItem(b), c: garCol(color === '크림' ? '아이보리' : color), p: 0 }, key = garKey(g);
+      if (badC[b.cat + nm] || ((st.ans || {})[id] && !(st.ans[id].why === 'later' && Date.now() - st.ans[id].at > 28 * 864e5))) continue; const ga = (gap[key] || gap[g.k + '|*'])?.a; if (ga === 'no' || ga === 'have') continue;
+      const inS = i => !cold || !(/린넨|나일론/.test(recWho(i)) || (i.cat === 'top' && i.warmth <= 1)), same = own.filter(i => recFam(i) === fam && inS(i)), hx = i => itemHex(i) || colorOf(i.color)[1];
+      if (own.some(i => { if (i.cat !== b.cat || !inS(i) || !(recFam(i) === fam || (b.cat === 'bottom' && fam !== 'denim' && recFam(i) !== 'denim'))) return false; const q = garDE(hx(i), hex); return q < 7 || (q < 16 && garCol(i.color) === g.c); })) continue;
+      if (same.filter(i => garCol(i.color) === g.c).length >= 3) continue;
+      const kin = own.filter(i => i.cat === b.cat && garCol(i.color) === g.c), k0 = kin.filter(i => recFam(i) === fam).reduce((s, i) => { const q = R[i.id] || [0, 0]; return [s[0] + q[0], s[1] + q[1]]; }, [0, 0]);
+      if (kin.some(i => recFam(i) === fam) && k0[0] + k0[1] >= 6 && k0[0] < k0[1] * .6) continue;   // 같은 종류·같은 색이 이미 별로였음
+      const weak = kin.filter(i => { const [p, q] = R[i.id] || [0, 0]; return p + q >= 6 && p < q * .6; }).sort((x, y) => R[y.id][1] - R[x.id][1])[0] || null;
+      const v = { ...b, id, color, memo: nm + ' ' + recShape(b), pick: { hex, at: 1, by: 'rec' }, tone: { e: 0, w: 0 }, wish: true, brand: '', logo: 'none', lastWorn: null, before: null, _b: b, _hex: hex }; delete v.real; delete v.sty; delete v.notes; delete v.adj; delete v.adjKey;
+      out.push({ id, key, v, b, nm, hex, g, fam, base: rate(b), n: cnt(b), lg: /로고|자수/.test((b.feat || '') + recWho(b)) || (b.logo && b.logo !== 'none') ? .4 : 0, ev: E[b.cat + g.c] || 0, ek: E[KG(g.k) + '|' + g.c] || 0, own0: !kin.length, famN: same.filter(i => garCol(i.color) === g.c).length, weak });
+    } }
+  return out;
+}
+/* 짝: 좋아요가 많았던 내 옷 중 색이 맞는 것. 색은 정리해 둔 좋은 짝(goodPair) + 바지·니트 밝기 차 */
+function recFits(t, b) { if (goodPair(t, b)) return 2; const p = labOf(itemHex(t) || '#888888'), q = labOf(itemHex(b) || '#888888'), ct = Math.hypot(p[1], p[2]), cb = Math.hypot(q[1], q[2]), dl = Math.abs(p[0] - q[0]); return (ct < 14 || cb < 14) && dl > 14 ? 1 : 0; }
+function recOutfits(x, own, R) {   // 새 옷을 내 옷 세 벌에 입혀 봄
+  const rate = i => { const [g, b] = R[i.id] || [0, 0]; return (g + 2) / (g + b + 4) + Math.min(g, 12) * .012; }, v = x.v, wd = dayWeather(), cold = !wd || wd.feel < 12, pool = c => own.filter(i => i.cat === c && isCut(i) && !busy(i));
+  const T = v.cat === 'top' ? [v] : x.slot === 'wake' && x.wake?.length ? x.wake : pool('top').filter(i => isKnit(i) && !/폴로|카라/.test(recWho(i))).sort((a, b) => rate(b) - rate(a)).slice(0, 8), Bt = v.cat === 'bottom' ? [v] : x.slot === 'wake' && x.wake?.length ? x.wake : pool('bottom').filter(i => !['조거팬츠'].includes(i.sub) && !/린넨|나일론/.test(recWho(i))), O = v.cat === 'outer' ? [v] : pool('outer').filter(i => /울코트/.test(i.sub)), S = v.cat === 'shoes' ? [v] : pool('shoes').filter(i => ['로퍼', '구두', '스니커즈'].includes(i.sub));
+  const L = []; const wine = i => ['버건디'].includes(i.color), pale = i => ['베이지', '아이보리', '크림'].includes(i.color);   // 버건디에 베이지·아이보리는 별로 (사용자 12-08)
+  for (const t of T) for (const b of Bt) { const f = recFits(t, b), z = [t, b, v]; if (z.some(wine) && z.some(pale)) continue; if (f) L.push({ t, b, w: f * .35 + (t === v ? 0 : rate(t)) + (b === v ? 0 : rate(b)) }); } L.sort((a, b) => b.w - a.w);
+  const out = [], uT = new Set(), uB = new Set(), S1 = S.slice().sort((a, b) => rate(b) - rate(a)), O1 = O.slice().sort((a, b) => rate(b) - rate(a));
+  for (const l of L) { if (out.length === 3) break; if ((l.t !== v && uT.has(l.t.id)) || (l.b !== v && uB.has(l.b.id))) continue; uT.add(l.t.id); uB.add(l.b.id);
+    const k = out.length, coat = v.cat === 'outer' || (cold && k === (v.cat === 'shoes' ? 1 : 0)) ? O1.filter(o => o === v || (garDE(itemHex(o), itemHex(l.b)) > 8))[0] || null : null;
+    const s = v.cat === 'shoes' ? v : S1[k % Math.min(2, S1.length)] || null; const c = { o: coat, mid: null, t: l.t, in: null, u: null, b: l.b, s, acc: [], noU: false, look: null, role: null }; c.u = isKnit(l.t) ? recTee(c, own, k) : null; out.push(c); }
+  return out;
+}
+const recTee = (c, own, k) => { const L = own.filter(i => isTee(i) && isCut(i) && i.pattern === '무지' && !i.collar && !/헨리/.test(recWho(i)) && ['화이트', '아이보리', '크림', '그레이'].includes(i.color)).sort((a, b) => (b.sub === '긴팔티') - (a.sub === '긴팔티') || Math.abs(labOf(itemHex(b))[0] - labOf(itemHex(c.t))[0]) - Math.abs(labOf(itemHex(a))[0] - labOf(itemHex(c.t))[0])); return L[0] || null; };
+function recPicks(force) {
+  const own = owned(), photos = (state.inspoAll || []), R = gapReact(), st = recState(), wk = recWeek(st), C = recCands(own, photos, R, { ...st, ans: st.ans || {} });
+  const all = recCands(own, photos, R, { ans: {} }), byId = Object.fromEntries(all.map(x => [x.id, x]));
+  
+  const old = Object.fromEntries(Object.entries(st.seen || {}).filter(([, d]) => dayGap(d, todayStr()) < 28)), oldK = new Set(Object.keys(old).map(id => byId[id]).filter(Boolean).map(x => x.fam + x.nm)), P = C.filter(x => !oldK.has(x.fam + x.nm)), usedF = new Set(), usedC = new Set(), res = !force && st.week === wk ? (st.picks || []).filter(p => byId[p.id]).map(p => recFill({ ...byId[p.id], slot: p.slot }, own, R)).filter(x => x.outs.length) : []; for (const x of res) { usedF.add(x.fam); usedC.add(x.nm); }
+  const take = (slot, sc) => { if (res.some(x => x.slot === slot)) return; for (const Q of [P, C]) { const L = Q.filter(x => !usedF.has(x.fam) && !usedC.has(x.nm)).map(x => [sc(x), x]).filter(y => y[0] > 0).sort((a, b) => b[0] - a[0]); for (const [, x] of L.slice(0, 12)) { const y = recFill({ ...x, slot }, own, R); if (y.outs.length < 2) continue; res.push(y); usedF.add(x.fam); usedC.add(x.nm); return; } } };
+  take('fit', x => x.cat === 'shoes' || !x.famN && x.ek >= 3 ? x.base * 2 + Math.min(x.ek, 12) * .08 + Math.min(x.n, 30) * .01 - (x.weak ? .5 : 0) - (x.v.cat === 'shoes' ? .6 : 0) - x.lg : 0);
+  take('wake', x => { if (!['top', 'bottom'].includes(x.v.cat)) return 0; const W = recWake(x, own, R); return W.length >= 2 ? W.length * .5 + x.base + Math.min(x.ek, 12) * .04 - x.famN * .3 - (x.weak ? .25 : 0) - x.lg : 0; });
+  take('try', x => x.own0 && x.ev <= 6 ? x.base * 1.5 + Math.min(x.n, 30) * .02 - x.ev * .05 - (x.weak ? .5 : 0) + (x.v.cat === 'shoes' ? .4 : 0) - x.lg : 0);
+  res.sort((a, b) => ['fit', 'wake', 'try'].indexOf(a.slot) - ['fit', 'wake', 'try'].indexOf(b.slot)); const seen = { ...old }; for (const x of res) seen[x.id] = todayStr(); ls.set('rec', { ...st, week: wk, picks: res.map(x => ({ id: x.id, slot: x.slot })), seen }); return res;
+}
+function recWake(x, own, R) {   // 반응이 약했는데 이 옷과 색이 맞는 내 옷
+  const want = x.v.cat === 'bottom' ? 'top' : 'bottom', mon = new Date().getMonth() + 1, cold = mon >= 10 || mon <= 3;
+  return own.filter(i => { if (i.cat !== want || !isCut(i) || busy(i) || (cold && (i.warmth <= 1 || /린넨|나일론/.test(recWho(i)))) || (want === 'top' && !isKnit(i)) || i.sub === '조거팬츠') return false; const [g, b] = R[i.id] || [0, 0]; return b >= 2 && g <= b * .7 && (x.v.cat === 'bottom' ? recFits(i, x.v) : recFits(x.v, i)); }).sort((a, b) => (R[b.id]?.[1] || 0) - (R[a.id]?.[1] || 0)).slice(0, 5);
+}
+function recFill(x, own, R) {
+  if (x.slot === 'wake') x.wake = recWake(x, own, R); x.outs = recOutfits(x, own, R); const [g, b] = R[x.b.id] || [0, 0], s = x.b.color + ' ' + recShape(x.b), W = (x.wake || []).slice(0, 3).map(i => i.color).filter((c, i, a) => a.indexOf(c) === i).join(', ');
+  const kindN = { knit: '니트', shirt: '셔츠', polo: '카라티', pants: '바지', cord: '코듀로이', shoe: '구두', sneaker: '스니커즈', coat: '코트' }[x.fam] || x.b.sub;
+  x.why = x.slot === 'fit' ? josa(s, '은', '는') + ' 좋아요 ' + g + '번, 별로 ' + b + '번이었어요. 같은 모양인데 ' + x.nm + ' ' + josa(kindN, '은', '는') + ' 한 벌도 없어요. 저장한 사진에도 ' + x.ek + '번 나와요'
+    : x.slot === 'wake' ? '반응이 약하던 ' + W + ' ' + (x.v.cat === 'bottom' ? '니트' : '바지') + '랑 색이 잘 맞아요. 새로 사도 지금 있는 옷을 더 입게 돼요'
+    : josa(s, '은', '는') + ' 좋아요를 ' + g + '번 받았어요. 모양은 그대로 두고, 아직 한 벌도 없는 ' + josa(x.nm, '으로', '로') + ' 바꿔 보는 거예요';
+  x.care = x.weak ? '다만 ' + josa(recWho(x.weak), '은', '는') + ' 별로가 ' + R[x.weak.id][1] + '번이었어요. 살 때 소재와 핏을 더 꼼꼼히 보세요' : ''; return x;
+}
+const REC_CUT = new Map(), bid = it => { const s = it?.id || ''; return s.startsWith('rec~') ? s.split('~')[1] : s; };
+async function recCut(v) {   // 내 옷 누끼를 새 색으로: 밝기 결은 그대로, 색만 옮김
+  if (REC_CUT.has(v.id)) return REC_CUT.get(v.id);
+  const im = await loadImg(U(pic(v._b))), k = Math.min(1, 760 / Math.max(im.naturalWidth, im.naturalHeight)), cv = wCanvas(im.naturalWidth * k, im.naturalHeight * k), g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height);
+  const D = g.getImageData(0, 0, cv.width, cv.height), d = D.data, lut = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c > .04045 ? ((c + .055) / 1.055) ** 2.4 : c / 12.92; }), f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + .13793, fi = t => t > .2069 ? t * t * t : (t - .13793) / 7.787, gm = c => 255 * (c <= .0031308 ? 12.92 * Math.max(0, c) : 1.055 * Math.min(1, c) ** (1 / 2.4) - .055);
+  const lab = (r, q, b) => { r = lut[r]; q = lut[q]; b = lut[b]; const x = f((.4124 * r + .3576 * q + .1805 * b) / .9505), y = f(.2126 * r + .7152 * q + .0722 * b), z = f((.0193 * r + .1192 * q + .9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+  let n = 0, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 28) if (d[i + 3] > 200) { const p = lab(d[i], d[i + 1], d[i + 2]); m[0] += p[0]; m[1] += p[1]; m[2] += p[2]; n++; } m = m.map(x => x / Math.max(1, n)); const T = lab(...[1, 3, 5].map(i => parseInt(v._hex.slice(i, i + 2), 16))), s = T[0] < m[0] * .8 ? .72 : m[0] < 22 && T[0] > 50 ? 1.6 : 1;
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const p = lab(d[i], d[i + 1], d[i + 2]), L = Math.max(0, Math.min(99, T[0] + (p[0] - m[0]) * s)), y = (L + 16) / 116, x = fi(y + (T[1] + (p[1] - m[1]) * .3) / 500) * .9505, z = fi(y - (T[2] + (p[2] - m[2]) * .3) / 200) * 1.089, Y = fi(y); d[i] = gm(3.2406 * x - 1.5372 * Y - .4986 * z); d[i + 1] = gm(-.9689 * x + 1.8758 * Y + .0415 * z); d[i + 2] = gm(.0557 * x - .204 * Y + 1.057 * z); }
+  g.putImageData(D, 0, 0); const b = await new Promise(z => cv.toBlob(z, 'image/png')), u = URL.createObjectURL(b); REC_CUT.set(v.id, u); return u;
+}
+const REC_TAG = { fit: '잘 맞던 옷, 새 색으로', wake: '안 입던 옷 살리기', try: '새로운 시도' }, REC_NO = [['color', '색이 별로'], ['kind', '이런 종류 안 입어'], ['have', '비슷한 옷 있어'], ['later', '지금은 말고']];
+let REC_NOW = [], recNo = '';
+function recHtml(imgs) {
+  state.inspoAll = imgs; try { REC_NOW = recPicks(); } catch (e) { console.warn('rec', e); REC_NOW = []; }
+  const st = recState(), want = Object.entries(st.ans || {}).filter(([id, v]) => v.a === 'want' && !REC_NOW.some(x => x.id === id)); if (!REC_NOW.length && !want.length) return '';
+  return '<div class="card stack" id="recCard"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">이번 주 제안</h3><button class="mini-btn" id="recMore" style="flex:none">다른 제안</button></div><div class="small muted">사진에 없어도 먼저 권하는 옷을 내 옷에 입혀 봤어요</div><div class="recs">' +
+    REC_NOW.map((x, i) => { const a = st.ans?.[x.id]?.a; return '<div class="rec" data-i="' + i + '"><div class="recf">' + x.outs.map((c, k) => { const id = 'r' + (++mSeq); M_C.set(id, c); return '<div class="board worn mini" data-q="1" data-m="' + id + '" style="background:' + boardBg(c) + '"><img class="wm" alt="' + esc(x.v.memo) + ' 코디 ' + (k + 1) + '" style="left:0;width:100%" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="></div>'; }).join('') + '</div><div class="recb"><span class="rect">' + REC_TAG[x.slot] + '</span><b>' + esc(x.v.memo) + '</b><p>' + esc(x.why) + '</p>' + (x.care ? '<p class="muted">' + esc(x.care) + '</p>' : '') +
+      (recNo === x.id ? '<div class="chips">' + REC_NO.map(([k, n]) => '<button data-r="' + k + '">' + n + '</button>').join('') + '</div>' : '<div class="row"><button class="btn' + (a === 'want' ? ' dark' : '') + '" data-a="want">사고 싶어요</button><button class="btn" data-a="no">별로</button><button class="btn" data-a="find">찾아보기</button></div>') + '</div></div>'; }).join('') + '</div>' +
+    (want.length ? '<div class="stack" id="recWant"><div class="small muted">사고 싶다고 한 옷</div>' + want.map(([id, v]) => '<div class="row" style="align-items:center" data-id="' + esc(id) + '"><span class="small" style="flex:1;font-weight:600">' + esc(v.name) + '</span><button class="mini-btn" data-w="find" style="flex:none">찾아보기</button><button class="mini-btn" data-w="got" style="flex:none">샀어요</button><button class="mini-btn" data-w="x" style="flex:none">빼기</button></div>').join('') + '</div>' : '') + '</div>';
+}
+const recFind = name => window.open(FIND_SHOPS[0][1](name), '_blank', 'noopener');
+function recBind() {
+  const box = $('recCard'); if (!box) return; const save = f => { const st = recState(); f(st); ls.set('rec', st); }, again = async () => { const l = box.querySelector('.recs')?.scrollLeft || 0; await renderInspo(); const q = $('recCard')?.querySelector('.recs'); if (q) q.scrollLeft = l; };
+  $('recMore').onclick = () => { save(st => { st.picks = (st.picks || []).filter(p => st.ans?.[p.id]?.a === 'want'); }); recNo = ''; again(); };
+  box.querySelector('.recs').onclick = e => { const b = e.target.closest('button'), el = e.target.closest('.rec'); if (!b || !el) return; const x = REC_NOW[+el.dataset.i], put = (a, why) => save(st => { st.ans = { ...(st.ans || {}), [x.id]: { a, ...(why ? { why } : {}), at: Date.now(), name: x.v.memo, cat: x.v.cat, sub: x.v.sub, color: x.v.color } }; if (a === 'no') st.picks = (st.picks || []).filter(p => p.id !== x.id); });
+    if (b.dataset.a === 'find') return recFind(x.v.memo);
+    if (b.dataset.a === 'want') { if (recState().ans?.[x.id]?.a === 'want') save(st => { delete st.ans[x.id]; }); else { put('want'); toast('사고 싶은 옷으로 적어 둘게요'); } return again(); }
+    if (b.dataset.a === 'no') { recNo = x.id; return again(); }
+    if (b.dataset.r) { put('no', b.dataset.r); recNo = ''; toast({ color: '이 색은 덜 권할게요', kind: '이런 종류는 안 권할게요', have: '빼 둘게요', later: '이번엔 넘어갈게요' }[b.dataset.r]); return again(); } };
+  if ($('recWant')) $('recWant').onclick = e => { const b = e.target.closest('button'), id = e.target.closest('[data-id]')?.dataset.id; if (!b || !id) return; const v = recState().ans[id]; if (b.dataset.w === 'find') return recFind(v.name); if (b.dataset.w === 'got') openBought({ cat: v.cat, sub: v.sub, color: v.color, name: v.name }); save(st => { delete st.ans[id]; }); again(); };
+  const run = el => { mRun = mRun.then(async () => { const x = REC_NOW[+el.dataset.i]; if (!x || !el.isConnected) return; const u = await recCut(x.v); x.v.cut = x.v.photo = u; x.v.cutV = 1; for (const bd of el.querySelectorAll('.board')) await miniDraw(bd); }).catch(e => console.warn('rec draw', e)); };
+  const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } }), { rootMargin: '100px' }) : null; box.querySelectorAll('.rec').forEach(el => io ? io.observe(el) : run(el));
+}
 function buyGridHtml(pr, imgs) {   // v3.4 '사진 수'가 아니라 '사진엔 있는데 내 옷장에 없는 자리'로. 내 답(사고 싶어요·굳이·이미 있어요)을 기억
   const all = gapQueue(imgs), cut = state.gapAll ? all : all.slice(0, BUY_SHOW), off = Object.entries(gapAns()).filter(([k, v]) => v.a !== 'want' && GAR_K[k.split('|')[0]]);
   state.gapFull = all; state.buyList = cut; state.buyPics = cut.map(m => m.pics.slice(0, 8));
@@ -7061,6 +7172,7 @@ async function renderInspo() {
   $('inspoResult').innerHTML = !pr ? '' :
     '<div class="card stack"><div class="row" style="align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="small muted">내 추구미 · 캡처 ' + esc(pr.n) + '장</div><h3 style="margin:2px 0 0">' + esc(pr.name) + '</h3></div><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse" style="flex:none">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>' +
     // v2.51 추구미 탭은 넣고 설정하는 곳 (사용자: "앱 안에서는 추구미를 분석을 하는거지 막 주루루루 쓸 필요는 없는 것 같아"). 긴 분석과 사야 할 옷은 접어 둠
+    recHtml(imgs) +
     '<div class="card fold' + (FOLD_OPEN.has('insBuy') ? ' open' : '') + '" id="buyCard" data-fold="insBuy"><h3 id="buySec">사야 할 아이템</h3><div>' +
     '<div class="small muted" style="margin:0 0 8px">저장한 사진에 자주 나오는데 내 옷장에 없는 옷이에요</div>' + buyGridHtml(pr, imgs) +
       '<div class="small muted" style="margin-top:6px">누르면 사진과 가장 비슷한 내 옷을 비교해 볼 수 있어요</div>' +
@@ -7094,6 +7206,7 @@ async function renderInspo() {
     '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button></div></div></div>';
   $('inspoResult').querySelectorAll('.card.fold').forEach(card => { const h = card.querySelector(':scope > h3'); h.setAttribute('role', 'button'); h.onclick = () => { const k = card.dataset.fold; card.classList.toggle('open') ? FOLD_OPEN.add(k) : FOLD_OPEN.delete(k); }; });
   if (pr) {
+    recBind();
     const bg = $('inspoResult').querySelector('.buyg'); if (bg) bg.onclick = e => buyClick(pr, e);
     if ($('gapMore')) $('gapMore').onclick = () => { state.gapAll = !state.gapAll; renderInspo(); };
     if ($('gapOff')) $('gapOff').onclick = () => { state.gapOff = !state.gapOff; renderInspo(); };
@@ -7364,7 +7477,7 @@ async function delSamples() {
    ========================================================= */
 async function exportData() {
   const inspo = await dbAll('inspo');
-  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), likes: likesAll(), tagCheck: tcPlan(), fitRuleOff: ls.get('fitRuleOff', []) })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), fitRuleOff: ls.get('fitRuleOff', []) })], { type: 'application/json' });
   const a = document.createElement('a');
   ls.set('lastBackup', Date.now()); setTimeout(renderBackupBanner, 100);
   a.href = URL.createObjectURL(blob); a.download = 'closet-backup-' + todayStr() + '.json';
@@ -7391,7 +7504,7 @@ async function exportLite() {
       if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
       return o;
     };
-    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), likes: likesAll(), tagCheck: tcPlan(), fitRuleOff: ls.get('fitRuleOff', []) });
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), fitRuleOff: ls.get('fitRuleOff', []) });
     const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
     const mb = (blob.size / 1048576).toFixed(1);
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
@@ -7516,6 +7629,7 @@ async function importData(file) {
     if (Array.isArray(data.cmpLog)) ls.set('cmpLog', data.cmpLog.slice(-300));   // v2.56
     if (data.lookUse && typeof data.lookUse === 'object' && !Array.isArray(data.lookUse)) lookUseSet({ ...data.lookUse });   // v2.58
     if (data.gap && typeof data.gap === 'object' && !Array.isArray(data.gap)) ls.set('gap', data.gap);   // v3.4
+    if (data.rec && typeof data.rec === 'object' && !Array.isArray(data.rec)) ls.set('rec', data.rec);   // v3.13
     if (Array.isArray(data.likes)) ls.set('likes', data.likes.slice(-200));   // v2.59
     if (data.tagCheck && Array.isArray(data.tagCheck.order)) ls.set('tagCheck', data.tagCheck);   // v2.67 태그 확인 순서·진행
     for (const o of data.outfits || []) if (o && o.id) await dbPut('outfits', o);
