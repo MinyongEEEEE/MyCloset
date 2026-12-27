@@ -426,6 +426,10 @@ button:active,summary:active{opacity:.55}
 .nearc img{width:64px;height:64px;object-fit:contain;background:var(--tile);border-radius:10px}
 .gar{text-align:left}.gar summary{font-size:13px;padding:8px 0;cursor:pointer}
 .garr{display:flex;gap:6px;margin-bottom:6px}.garr select{flex:1;min-width:0;min-height:40px}.garr button{flex:none}
+/* v3.6 */
+.bband{position:absolute;pointer-events:none}
+/* v3.5 */
+.tryrow{font-size:13px;color:var(--muted);text-align:center;margin:6px 0 2px}.tryrow b{color:var(--ink,inherit);margin-right:4px}
 </style>
 </head>
 <body>
@@ -507,7 +511,7 @@ button:active,summary:active{opacity:.55}
   </div>
   <div class="sub stack">
     <h3>레이어드</h3>
-    <div class="chips"><button id="likeLayer">레이어드 자주 입어요</button><button id="coatPref">패딩보다 코트</button><button id="knitTee">니트 안엔 항상 티 받쳐 입기</button><button id="tieOn">셔츠·니트 어깨/허리에 두르기</button></div>
+    <div class="chips"><button id="likeLayer">레이어드 자주 입어요</button><button id="coatPref">패딩보다 코트</button><button id="knitTee">니트 안엔 항상 티 받쳐 입기</button><button id="tryNew">이틀에 한 번 새로운 시도</button><button id="tieOn">셔츠·니트 어깨/허리에 두르기</button></div>
   </div>
   <div class="sub stack">
     <h3>메인 무드</h3>
@@ -596,7 +600,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.4</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.6</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -874,6 +878,8 @@ const FLEECE_IN = ['셔츠', '긴팔티', '반팔티', '폴로셔츠'];   // v2.
 const hoodOuter = o => !!o && o.cat === 'outer' && (o.sub === '후드집업' || (!OVER_SUBS.includes(o.sub) && /후드|후디|hood/i.test(o.memo || '') && /집업|스웻|zip/i.test(o.memo || '')));   // v2.31 후드집업 종류 (v2.30: 다른 종류로 등록된 후드 집업도 이름으로)
 const knitOuter = o => !!o && o.cat === 'outer' && (o.sub === '가디건' || o.material === '니트' || (o.material === '울' && !OVER_SUBS.includes(o.sub) && o.sub !== '블레이저'));
 const outerWarm = (o, mid) => !o ? 0 : mid ? Math.min(5.5, o.warmth + (mid.warmth >= 3 ? 1 : .5)) : knitOuter(o) ? Math.min(3, o.warmth) : o.warmth;
+// v3.5 (사용자 12-27: "니트가디건이 정핏, 폴로 티셔츠가 오버핏이라 불가능") 정핏 이하 가디건 안에는 오버핏 상의를 못 입음
+const tightCardi = (c, t) => !!c && !!t && c.sub === '가디건' && c.fit && c.fit !== 'over' && t.fit === 'over';
 const badLayer = (t, inn) => !!(t && inn && isCollared(t) && isCollared(inn));
 /* 무드(분위기): 같은 무드끼리 묶이면 자연스러움. 옷마다 AI가 1~3개, 없으면 종류별 기본값 */
 const MOODS = ['미니멀', '캐주얼', '클래식', '스트릿', '아메카지', '워크웨어', '스포티'];
@@ -3602,6 +3608,7 @@ function comboScore(x, t, inn, b, o, s, mid = null) {
   if ([t, inn].some(i => i && i.sub === '후드티') && (hoodOuter(o) || hoodOuter(mid))) return null;
   if ([o, mid].some(i => i && i.sub === '플리스') && !FLEECE_IN.includes(t.sub)) return null;   // v2.36 플리스 안엔 셔츠·티만 (사용자: 플리스 + 니트는 너무 두꺼움)   // v2.31 후드 위 후드 X   // v2.30 '셔츠자켓'으로 등록된 후드 집업도 후드 (니트+후드 금지)
   if (rxBlock({ o, mid, t, in: inn, b, s }, x)) return null;                // v2.27 내 코멘트 규칙 (확실한 규칙)
+  if (tightCardi(mid, t) || tightCardi(o, t)) return null;   // v3.5
   if (isShortShirt(t) && (knitOuter(mid) || knitOuter(o))) return null;
   if (mid && knitOuter(mid) && t.sub === '두꺼운 니트') return null;
   if (!x.stage1 && o && Number(o.warmth || 2) >= (outerRule ? outerRule.range[1] + 2 : 4)) return null;   // v2.56 그날 아우터 두께보다 2단계 넘게 두꺼우면 X (테스트: 체감 21·27℃에 '따라하기'로 울코트 + 니트가 나옴)
@@ -4001,7 +4008,7 @@ function feelText(c, n) {
   if (!n.title) return '';
   const FEEL = { 미니멀: '군더더기 없이 정돈된', 클래식: '단정하고 클래식한', 캐주얼: '힘을 뺀 편안한', 스트릿: '여유 있는 스트릿', 아메카지: '빈티지한 아메카지', 워크웨어: '투박하고 멋스러운', 스포티: '가볍고 활동적인', 댄디: '깔끔한 댄디', 시티보이: '헐렁하고 무심한 시티보이' };
   const [m, col] = n.title.split(' · '), word = FEEL[m] || (m + ' 무드의');
-  const lead = !col ? '' : col.includes('포인트') ? josa(col, '을', '를') + ' 하나 살리고, ' : col.includes('톤온톤') ? josa(col, '으로', '로') + ' 색을 묶고, ' : col + ' 조합으로, ';
+  const lead = !col || (col.includes('모노톤') && [c.o, c.mid, c.t, c.b].some(i => i && !MONO.includes(i.color))) ? '' : col.includes('포인트') ? josa(col, '을', '를') + ' 하나 살리고, ' : col.includes('톤온톤') ? josa(col, '으로', '로') + ' 색을 묶고, ' : col + ' 조합으로, ';
   return lead + word + ' 느낌으로 만들어봤어요';
 }
 function diagnosisBox(c, rn, k) {
@@ -4112,8 +4119,9 @@ async function aiStylist(date, key, anchorId = null) {
     const A = anchorId ? state.items.find(i => i.id === anchorId) : null;
     const lo = anchorId ? out : limitOuter(out, [...cands.filter(c => !c.look), ...pool0, ...cands.filter(c => c.look)]), moved = lo !== out;   // v2.85 AI 1안은 그대로, 2·3안만
     if (moved) { out.splice(0, 3, ...lo); for (const c of out) if (!c.role) c.role = 'best'; }
+    if (!anchorId && state.combos?.[2]?.role === 'try' && out.length === 3) out[2] = state.combos[2];   // v3.5
     out.forEach(c => { if (!c.acc) addExtras(c, wd); pinExtra(c, A); });
-    capTies(out);
+    capTies(out); if (!anchorId) addBand(out, state.combos?.some(c => bandShow(c) && isBandTee(c.u)) ? true : 'calm');   // v3.6
     const plans = ls.get('plans', {}), pl = plans[date];
     const target = !pl ? null : anchorId ? (pl.anchor?.id === anchorId ? pl.anchor : null) : (pl.key === key && !pl.anchor ? pl : null);
     if (todayStr(state.day) === date && target) {
@@ -4389,6 +4397,36 @@ function pickUnderTee(c, wd, exceptId) {
   c.uWhy = scored[0][1].why[0] || (isKnit(base) && base.warmth >= 4 ? '두꺼운 니트라 무난한 기본 티로 충분해요' : '');
   return scored[0][0];
 }
+/* v3.6 이너 포인트 (사용자 12-27: 네 벌 다 괜찮아 보여) 차분한 니트 아래로 색 있는 티를 목·밑단에 살짝
+   근거: 노말로그 겨울 레이어드 25벌 중 17벌. 조합 점수는 그대로, 이미 뽑힌 코디 중 한 벌의 속티만 바꿈. 사흘에 한 번 이하
+   니트: 무채색·네이비, 무늬·깃 없음, 겉에 다른 옷을 안 겹친 날 / 티: 파랑·빨강, 무늬 없음 / 바지·아우터: 무채색·베이지·데님 */
+const bandLab = i => { const h = itemHex(i); if (!h) return null; const [L, a, b] = labOf(h); return { L, c: Math.hypot(a, b), h: (Math.atan2(b, a) * 180 / Math.PI + 360) % 360 }; };
+const isBandTee = i => { if (!i || !isTee(i) || busy(i) || !['반팔티', '긴팔티'].includes(i.sub)) return false; const q = bandLab(i); return !!q && q.c >= 12 && (q.h >= 235 && q.h <= 300 || q.h <= 50 || q.h >= 345); };
+// 색 니트(빨강·핑크·블루·그린·버건디)에는 반대로 흰색·그레이 티. 사용자 12-27: 10벌 중 이 방식 6벌 OK, 색 니트나 크림·베이지 니트 + 블루 티 4벌은 별로 → 안 씀
+const calmTee = (i, k) => { if (!i || !isTee(i) || !['반팔티', '긴팔티'].includes(i.sub) || !['화이트', '아이보리', '그레이', '차콜'].includes(i.color) || i.pattern === '스트라이프') return false; const q = bandLab(i), t = bandLab(k); return !!q && !!t && q.c < 7 && q.L > 28 && Math.abs(q.L - t.L) >= 10; };
+const bandKind = c => bandBase(c, 'calm') ? 'calm' : bandBase(c, 'color') ? 'color' : '';
+function bandBase(c, kind) {
+  if (!c?.t || !c.b || c.in || c.mid || !isKnit(c.t) || c.t.sub === '터틀넥' || busy(c.t) || isCollared(c.t) || /폴로/.test(c.t.memo || '')) return false;
+  const k = bandLab(c.t); if (!k) return false; const plain = k.c < 10 || (k.L < 25 && k.h > 200 && k.h < 330); if (kind === 'calm' ? k.L > 74 || !plain : plain || k.c < 13 || c.t.color === '베이지') return false;
+  return [c.o, c.b].every(i => { if (!i) return true; const q = bandLab(i); return /데님|청바지/.test(i.sub + (i.memo || '')) || (q && (q.c < 13 || q.L < 18)); });
+}
+const bandShow = c => { const k = c?.u && bandKind(c); return k === 'calm' ? isBandTee(c.u) : k === 'color' ? calmTee(c.u, c.t) : false; };
+function addBand(list, force) {
+  if (!knitTeeOn()) return;
+  const date = todayStr(state.day), wd = dayWeather(), ex = exclFor(date), okU = (u, c) => !u.stored && !ex.includes(u.id) && u.id !== c.in?.id && fitN(u) - fitN(c.t) <= 1 && cpWith(learn(), u, [c.o, c.t, c.b, c.s]) !== null;
+  for (const c of list) { if (c.noU || c.look?.mine || bandShow(c) || bandKind(c) !== 'color') continue; const u = state.items.filter(i => calmTee(i, c.t) && okU(i, c) && daysSince(i.lastWorn) > 0).map(i => [teeScore(i, c.t, c, wd).p, i]).sort((p, q) => p[0] - q[0])[0]?.[1]; if (u) { c.u = u; c.uWhy = ''; } }
+  if (force === 'calm' || list.some(c => bandShow(c) && isBandTee(c.u))) return;
+  const last = ls.get('bandLast', ''); if (!force && last && last !== date && Math.abs(dayGap(last, date)) < 3) return;
+  const tees = state.items.filter(i => isBandTee(i) && !i.stored && !ex.includes(i.id) && daysSince(i.lastWorn) > 1); if (!tees.length) return;
+  let best = null;
+  for (const c of list) { if (c.noU || bandKind(c) !== 'calm') continue; for (const u of tees) { if (!okU(u, c)) continue;
+    const w = teeScore(u, c.t, c, wd).p + (c.look?.mine ? 4 : 0) - (/브이넥/.test(c.t.memo || '') ? 1.5 : 0); if (!best || w < best.w) best = { w, c, u }; } }
+  if (!best) return; const { c, u } = best; c.u = u; c.uWhy = ''; if (c.tie) { c.tie = null; c.tieHow = null; c.ce = ceOf(c); } ls.set('bandLast', date);
+}
+// 추천 사진: 니트 밑단(긴팔티면 소매까지) 아래로 티 색을 살짝
+window.bandFit = im => { const bd = im.parentNode; if (!bd || !im.naturalWidth) return; bd.querySelector('.bband')?.remove(); const B = bd.getBoundingClientRect(), W = im.offsetWidth, H = im.offsetHeight, q = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q, d = document.createElement('div');
+  d.className = 'bband'; d.style.cssText = 'left:' + (im.offsetLeft + (W - w) / 2) / B.width * 100 + '%;top:' + (im.offsetTop + (H - h) / 2 + h * .05) / B.height * 100 + '%;width:' + w / B.width * 100 + '%;height:' + h / B.height * 100 + '%;background:' + im.dataset.band + ';clip-path:inset(60% ' + (im.dataset.long ? '0 0 0' : '28% 0 28%') + ')';
+  const m = 'url("' + im.src + '") center/100% 100% no-repeat'; d.style.webkitMask = m; d.style.mask = m; bd.insertBefore(d, im); };
 /* ---------- 셔츠·니트를 어깨에 두르거나 허리에 묶기 (소품처럼) ----------
    - 아우터 없는 날: 체감 12~25℃, 겉 상의 두께 3 이하 / 아우터 있는 날: 색 조합이 확실히 예뻐질 때만 (코트 어깨 위 니트·가디건, 코트 안 허리 셔츠)
    - 셔츠·린넨셔츠·얇은 니트·가디건이 후보. 깃 있는 상의 위에 셔츠는 두르지 않음
@@ -4738,13 +4776,13 @@ const sockSvg = (hex, cls = '') => '<svg class="sock ' + cls + '" viewBox="-2 -2
 const SLOT_TAG = { o: 'OUTER', mid: 'LAYER', t: 'TOP', in: 'INNER', u: 'UNDER', tie: 'TIE', b: 'BOTTOM', s: 'SHOES', bag: 'BAG', acc: 'ACC' };
 function boardView(c, main = false) {
   const bg = boardBg(c), dark = lum(bg) < .45;
-  const cells = boardCells(c);
+  const cells = boardCells(c), band = main && bandShow(c);   // v3.6
   const tag = false;   // v2.77 사용자 요청: 오늘 탭 사진 위 OUTER·TOP 같은 글자 없앰 (사진이 그 칸을 다 씀)
   const img = ({ slot, it, x, y, w, h }) => {
     const top = tag ? y + 4.2 : y, hh = tag ? h - 4.2 : h;
     const st = 'left:' + x + '%;top:' + top + '%;width:' + w + '%;height:' + Math.max(4, hh) + '%;';
     const lab = tag ? '<span class="btag' + (dark ? ' dk' : '') + '" style="left:' + x + '%;top:' + y + '%">' + (slot === 'tie' ? (c.tieHow === '허리' ? 'WAIST' : 'SHOULDER') : SLOT_TAG[slot]) + '</span>' : '';
-    return lab + '<img data-id="' + esc(it.id) + '" class="' + (isCut(it) ? '' : 'raw') + (state.selItem === it.id ? ' sel' : '') + '" alt="' + esc(it.color + ' ' + it.sub) + '" src="' + (main ? U : TH)(pic(it)) + '" style="' + st + '">';
+    return lab + '<img data-id="' + esc(it.id) + '" class="' + (isCut(it) ? '' : 'raw') + (state.selItem === it.id ? ' sel' : '') + '" alt="' + esc(it.color + ' ' + it.sub) + '"' + (band && slot === 't' && isCut(it) ? ' data-band="' + itemHex(c.u) + '"' + (c.u.sub === '긴팔티' ? ' data-long="1"' : '') + ' onload="bandFit(this)"' : '') + ' src="' + (main ? U : TH)(pic(it)) + '" style="' + st + '">';
   };
   // v2.23 양말: 신발 칸 오른쪽 1/4에 그림으로
   const sk = sockOf(c), sc = cells.find(x => x.slot === 's');
@@ -4828,7 +4866,7 @@ function renderOutfit() {
     ((() => { const m = [worn ? '<button class="mini-btn" id="backWorn">' + dayW + '의 착장</button>' : '', A ? '<span class="small">' + esc((state.anchorIds || []).length > 1 ? '고른 ' + state.anchorIds.length + '벌' : shortName(A)) + '로 짠 코디</span><button class="mini-btn" id="anchorOff">원래 추천으로</button>' : '', planNote()].filter(Boolean);
       return m.length ? '<div class="minirow plan-note">' + m.join('') + '</div>' : ''; })()) +
     '<div class="opt" id="optSeg">' + state.combos.map((x, k) => '<button data-k="' + k + '" class="' + (k === ck ? 'on' : '') + '">' + (k + 1) + '안</button>').join('') + '</div>' +
-    boardView(c, true) +
+    boardView(c, true) + (bandShow(c) ? '<div class="tryrow"><b>이너 포인트</b> ' + esc(josa(swapName(c.u), '을', '를')) + (c.u.sub === '긴팔티' ? ' 목, 소매, 밑단에' : ' 목과 밑단에') + ' 살짝 보이게 입어요</div>' : '') + (c.tie ? '<div class="tryrow">' + esc(josa(swapName(c.tie), '은', '는')) + ' 입지 말고 ' + (c.tieHow === '허리' ? '허리에 묶어요' : '어깨에 둘러요') + '</div>' : '') + (c.role === 'try' && [c.o, c.mid, c.t, c.in, c.b].some(i => i?.id === c.tryId) ? '<div class="tryrow"><b>새로운 시도</b> 요즘 안 나오던 ' + esc(josa(swapName(state.items.find(i => i.id === c.tryId)), '을', '를')) + ' 꺼내 봤어요</div>' : '') +
     (() => { const sel = state.selItem && [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].find(i => i && i.id === state.selItem);
       if (!sel) return state.undo && state.undo.k === ck ? '<div class="minirow"><button class="mini-btn" id="undoBtn">방금 바꾼 거 되돌리기</button></div>' : '';
       const core = sel === c.t || sel === c.b;   // 상의·하의는 빼면 코디가 안 되니 바꾸기만
@@ -4936,7 +4974,7 @@ function renderWorn(lg) {
    [7-1] 코디북: 저장한 코디 + 직접 만들기
    - 코디는 옷 id만 저장 (사진은 옷장에 있는 걸 그대로 씀)
    ========================================================= */
-const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null, role: c.role || null, lsim: c.lsim ? +c.lsim.toFixed(2) : null, fid: fidOf(c) ? +fidOf(c).v.toFixed(2) : null, ...(c.role === 'colorAlt' ? { afid: +c.altSt.v.toFixed(2), alt: c.altCh.map(([p, it]) => ({ kind: p.kind, from: p.col, txt: p.txt, id: it.id, to: it.color, hex: itemHex(it) })) } : {}) });   // v2.63 fid = 새 충실도(표시용) · v2.65 색 바꿔 입기는 afid·바꾼 조각 따로
+const obIds = c => ({ o: c.o?.id || null, mid: c.mid?.id || null, t: c.t?.id || null, in: c.in?.id || null, u: c.u?.id || null, noU: !!c.noU, ai: c.ai || null, tie: c.tie?.id || null, tieHow: c.tieHow || null, b: c.b?.id || null, s: c.s?.id || null, bag: c.bag?.id || null, acc: (c.acc || []).map(a => a.id), sock: c.sock || null, look: c.look?.id || null, role: c.role || null, lsim: c.lsim ? +c.lsim.toFixed(2) : null, ...(c.tryId ? { tryId: c.tryId } : {}), fid: fidOf(c) ? +fidOf(c).v.toFixed(2) : null, ...(c.role === 'colorAlt' ? { afid: +c.altSt.v.toFixed(2), alt: c.altCh.map(([p, it]) => ({ kind: p.kind, from: p.col, txt: p.txt, id: it.id, to: it.color, hex: itemHex(it) })) } : {}) });   // v2.63 fid = 새 충실도(표시용) · v2.65 색 바꿔 입기는 afid·바꾼 조각 따로
 /* v2.60 C5 니트 안 기본색 티 = 속티(u) (사용자 12-14: 읽을 때만 바꾸고 저장 데이터는 그대로, 앞으로 저장할 때는 속티로)
    조건: 상의가 얇은·두꺼운 니트 + 이너가 티(isTee) + 레이어 규칙상 이너로 안 되는 경우(= 기본색 티) + 속티 칸이 비어 있음
    셔츠·폴로·터틀넥·색 티(보이게 입는 이너)와 역할 정보가 없는 예전 기록(12/3 등)은 그대로 */
@@ -4950,7 +4988,7 @@ const normTeeC = c => c && teeAsUnder(c.t, c.in, c.u) ? { ...c, u: c.in, in: nul
 function obCombo(r0) {
   const r = normTeeIds(r0);   // v2.60 C5
   const by = Object.fromEntries(state.items.map(i => [i.id, i]));
-  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null, look: r.look ? lookById(r.look) : null, role: r.role || null, lsim: r.lsim || null };
+  return { o: by[r.o] || null, mid: by[r.mid] || null, t: by[r.t] || null, in: by[r.in] || null, u: by[r.u] || null, noU: !!r.noU, ai: r.ai || (r.aiWhy ? { title: '', why: r.aiWhy } : null), tie: by[r.tie] || null, tieHow: r.tieHow || (by[r.tie] ? tieHowFor(by[r.tie], by[r.t]) : null), b: by[r.b] || null, s: by[r.s] || null, bag: by[r.bag] || null, acc: (r.acc || []).map(id => by[id]).filter(Boolean), sock: r.sock || null, look: r.look ? lookById(r.look) : null, role: r.role || null, lsim: r.lsim || null, ...(r.tryId ? { tryId: r.tryId } : {}) };
 }
 // 저장한 코디가 오늘(선택한 날) 기온에 맞는지
 function fitsToday(c) {
@@ -5390,7 +5428,7 @@ function toggleLike(c) {
   const d = todayStr(state.day), all = likesAll(), k = likeKey(c), j = all.findIndex(l => l.date === d && likeKey(l2c(l)) === k), lookId = lookTracked(c.look?.id) ? c.look.id : null;
   const u = lookUseAll();
   if (j >= 0) { all.splice(j, 1); if (lookId && u[lookId] && !all.some(l => l.look === lookId)) { delete u[lookId].liked; lookUseSet(u); } }
-  else { all.push({ date: d, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', b: c.b.id, s: c.s?.id || '', look: lookId, feel: dayWeather()?.feel ?? null });
+  else { all.push({ date: d, at: Date.now(), o: c.o?.id || '', mid: c.mid?.id || '', t: c.t.id, in: c.in?.id || '', b: c.b.id, s: c.s?.id || '', look: lookId, feel: dayWeather()?.feel ?? null, ...(bandShow(c) ? { u: c.u.id } : {}) });   // v3.6 이너 포인트는 어떤 티였는지도 기록
     if (lookId) { const e = u[lookId] || (u[lookId] = { n: 0, ns: 0 }); e.liked = todayStr(0); lookUseSet(u); } }
   ls.set('likes', all.slice(-200)); computeLearn(); renderOutfit();
   toast(j >= 0 ? '좋아요를 취소했어요' : '좋아요! 이런 조합을 조금 더 자주 보여드릴게요');
@@ -7140,7 +7178,7 @@ function rebuildPicks(picks, date, keepId) {
   return (picks || []).map(r => {
       const c = obCombo(r);
       const ex = exclFor(date);
-      if (!c.t || !c.b || !layerAllowed(c.t, c.in) || collarClash(c.o, c.t, c.in) || (c.mid && (!midOk(c.mid, c.o) || collarClash(c.mid, c.t, c.in))) || [c.o, c.mid, c.t, c.in, c.b, c.s].some(i => i && i.id !== keepId && (i.stored || ex.includes(i.id)))) return null;
+      if (!c.t || !c.b || !layerAllowed(c.t, c.in) || collarClash(c.o, c.t, c.in) || (c.mid && (!midOk(c.mid, c.o) || collarClash(c.mid, c.t, c.in))) || ((tightCardi(c.mid, c.t) || tightCardi(c.o, c.t)) && !keepId) || [c.o, c.mid, c.t, c.in, c.b, c.s].some(i => i && i.id !== keepId && (i.stored || ex.includes(i.id)))) return null;
       if (c.tie && (!tieOn() || c.tie.stored || ex.includes(c.tie.id) || !tieFits(c.tie, c))) c.tie = null;
       c.acc = accUniq(c.acc);   // v2.83 예전에 저장된 목도리 2개 계획도 하나로
       c.ce = ceOf(c);
@@ -7195,8 +7233,10 @@ function planFor(force, avoid = []) {
     const combos = rebuildPicks(pl.picks, date);
     if (combos.length) { state.planAt = pl.at; state.planAi = !!pl.ai; state.planClaude = !!pl.claude; if (pl.claude) combos.forEach(c => { if (!c.acc) addExtras(c, dayWeather()); }); return combos; }
   }
-  const fresh = buildCombos(avoid);
+  const fresh = withTry(buildCombos(avoid), avoid);   // v3.5
   if (fresh.length) {
+    try { addBand(fresh); } catch (e) { console.warn(e); }   // v3.6
+    noteSeen(fresh, date);
     plans[date] = { ...(plans[date]?.anchor ? { anchor: plans[date].anchor } : {}), key, picks: fresh.map(obIds), at: Date.now(), ver: ALGO_VER };
     for (const d of Object.keys(plans)) if (d < todayStr(-2)) delete plans[d];   // 오래된 건 정리
     ls.set('plans', plans);
@@ -7205,6 +7245,64 @@ function planFor(force, avoid = []) {
   }
   return fresh;
 }
+/* v3.5 3안 '새로운 시도' (사용자 12-27: "있는 옷을 잘 활용하는 것도 중요하니까")
+   근거: 겨울 옷 87벌 중 33벌만 추천에 나옴. 안 나오던 옷을 한 벌씩 넣은 코디를 평소 추천과 섞어 이름 없이 보여줬더니 8개 중 7개가 '입을 수도 있다' (평소 추천 8개 중 8개)
+   이틀에 한 번 3안만 바꿈. 1안·2안과 comboScore는 그대로. 최근 10일 동안 추천에도 안 나오고 안 입은 옷 한 벌 + 반응이 좋았던 옷들
+   ls 'itemSeen' { 옷id: 마지막으로 추천에 나온 날 }, 'tryLog' { 옷id: 마지막으로 시도에 나온 날 } */
+const tryOn = () => ls.get('tryNew', true);
+const tryDay = d => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5) % 2 === 0;
+const dayGap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+function tryCombo(three, avoid = []) {
+  const x = makeCtx(avoid); if (!x || three.length < 3) return null;
+  const date = todayStr(state.day), R = gapReact(), seen = ls.get('itemSeen', {}), tl = ls.get('tryLog', {}), first = !Object.keys(seen).length; for (const l of state.logs) { const j = l.fb?.rating === 'good' ? 0 : l.fb?.rating === 'bad' ? 1 : -1; if (j >= 0) for (const id of l.ids || []) (R[id] || (R[id] = [0, 0]))[j]++; }
+  const n = i => R[i.id] || [0, 0], good = i => { const [a, b] = n(i); return a + b >= 3 && a >= b; }, rate = i => { const [a, b] = n(i); return (a + 1) / (a + b + 2); }, best = (l, k) => l.filter(good).sort((p, q) => rate(q) - rate(p)).slice(0, k);
+  const cold = x.wd.feel < 16, summer = i => cold && i.cat !== 'outer' && (/반팔|민소매|린넨/.test((i.memo || '') + i.sub) || i.sub === '폴로셔츠' && Number(i.warmth) <= 1), now = new Set(three.slice(0, 2).flatMap(c => [c.o, c.mid, c.t, c.in, c.b].filter(Boolean).map(i => i.id)));
+  const pool = [...x.tops, ...x.bottoms, ...x.outers].filter(i => { const [a, b] = n(i); if (now.has(i.id) || summer(i) || avoid.includes(i.id)) return false;
+    if (!(a + b <= 1 || a >= b) || a + b > 8 || (first && a + b >= 6)) return false;                                    // 별로가 더 많은 옷 X, 이미 많이 평가한 옷 X
+    if (seen[i.id] && dayGap(seen[i.id], date) < 10 && !(tl[i.id] === date)) return false; if (i.lastWorn && dayGap(i.lastWorn, date) < 10) return false;
+    return !(tl[i.id] && tl[i.id] !== date && dayGap(tl[i.id], date) < (a > b ? 8 : 14)); });   // 좋아요가 더 많으면 조금 더 자주
+  if (!pool.length) return null;
+  const O = best(x.outers, 5), T = best(x.tops.filter(i => !summer(i)), 8), B = best(x.bottoms, 6), S = best(x.shoes, 3), M = best(x.outers.filter(canMid), 3), I = best(x.tops.filter(i => i.sub === '셔츠' && !summer(i)), 2); if (!T.length || !B.length || !S.length) return null;
+  const key = c => [c.o, c.mid, c.t, c.in, c.b].map(v => v?.id ?? v ?? '').join('|'), done = new Set([...likesAll(), ...skipsAll()].map(key)), fresh = [], lim = Math.max(three[0].score + 26, -36);
+  const lastId = Object.entries(tl).filter(e => e[1] !== date && e[0].slice(0, 2) !== 'p:').sort((p, q) => q[1] < p[1] ? -1 : 1)[0]?.[0], lastCat = state.items.find(i => i.id === lastId)?.cat, rec = i => i && seen[i.id] && dayGap(seen[i.id], date) <= 3 && dayGap(seen[i.id], date) > 0 ? 4 : 0;   // 같은 종류 연속 X, 며칠 안에 나온 짝은 살짝 뒤로
+  const isJk = i => ['블루종', '데님자켓', '레더자켓', '셔츠자켓', '블레이저', '바람막이'].includes(i.sub);   // 코트 속 재킷은 롱 오버핏 코트일 때만 (사용자 12-27: 발마칸+트러커, 하프코트+바버 이상 · 블랙 롱코트는 3/3 괜찮음)
+  // 새로운 건 한 벌만, 겹쳐 입는 방식은 이미 좋아한 것만 (사용자 12-27 두 번 확인: 별로 7개 중 6개가 겹침 문제)
+  const isCol = i => ['셔츠', '폴로셔츠', '린넨셔츠'].includes(i.sub), pr = {}, lay = {}, inG = {}, add = (m, k, j) => { (m[k] = m[k] || [0, 0])[j]++; };
+  [[likesAll(), 0], [skipsAll(), 1]].forEach(([l, j]) => l.forEach(c => { if (c.in) { add(pr, c.t + '|' + c.in, j); add(inG, c.in, j); } if (c.in || c.mid) add(lay, c.t, j); }));
+  const okLay = (v, mid, t, inn) => { if (!mid && !inn) return true; const L = lay[t.id] || [0, 0];
+    if (!isCol(t) && !/헨리/.test(t.memo || '') && !(L[0] || (t === v && !L[1]))) return false;                                            // 겹쳐서 좋았던 적 없는 상의는 단독으로만. 헨리넥은 겹쳐도 됨 (사용자 12-27)
+    if (mid && !isCol(t) && !isJk(mid) && !/하이넥/.test(mid.memo || '')) return false;                      // 플리스·가디건은 깃 있는 상의 위에만, 하이넥 집업은 니트 위도 됨
+    if (inn) { const p = t === v ? inG[inn.id] : pr[t.id + '|' + inn.id]; if (!p || !p[0] || p[0] < p[1]) return false; } return true; };
+  // 겹친 옷끼리 밝기가 구분되어야 층이 보임 (평가 53개: 이웃한 두 벌의 최소 명도차 14 이상 24:5, 미만 8:16). 니트 속 셔츠는 오버핏 X·밝은 색·차분한 니트일 때만 (통과 14:1, 탈락 4:15)
+  const LC = {}, LB = i => LC[i.id] || (LC[i.id] = (() => { const h = itemHex(i); if (!h) return null; const v = [1, 3, 5].map(k => { const q = parseInt(h.slice(k, k + 2), 16) / 255; return q <= .04045 ? q / 12.92 : ((q + .055) / 1.055) ** 2.4; }), f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+    const X = f((.4124 * v[0] + .3576 * v[1] + .1805 * v[2]) / .95047), Y = f(.2126 * v[0] + .7152 * v[1] + .0722 * v[2]), Z = f((.0193 * v[0] + .1192 * v[1] + .9505 * v[2]) / 1.08883); return [116 * Y - 16, Math.hypot(500 * (X - Y), 200 * (Y - Z))]; })());
+  const layGap = (o, mid, t) => { const [a, b, c] = [o, mid, t].map(i => i && LB(i)); return a && b && c ? Math.min(Math.abs(a[0] - b[0]), Math.abs(b[0] - c[0])) : 0; };
+  const okTone = (o, mid, t, inn) => { if (mid && isJk(mid) && busy(t)) return false;   // 재킷까지 겹치면 상의는 무늬 없이 (사용자 12-27: 체크보다 흰 셔츠)
+     if (mid && !isJk(mid) && layGap(o, mid, t) < 12) return false;
+    if (inn) { const a = LB(inn), b = LB(t); if (inn.fit === 'over' || !a || !b || a[0] < 78 || b[1] > 18) return false; } return true; };
+  const muddy = (b, t) => { const h = itemHex(b), q = LB(b), u = LB(t); if (!h || !q || !u) return false; const [R0, G0, B0] = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)); return q[0] < 45 && R0 > G0 && G0 > B0 && u[0] < 15; };   // 짙은 갈색 바지 + 검은 상의 X (사용자 12-27: 위아래 색 안 맞음)
+  const pk = (t, inn) => 'p:' + t.id + '|' + (inn?.id || '');   // 시도에 썼던 상의 짝은 2주 동안 뒤로
+  const rnd = pool.map(i => [i, Math.random() + (n(i)[0] > n(i)[1] ? .15 : 0)]).sort((p, q) => q[1] - p[1]).slice(0, 6).map(p => p[0]);
+  for (const v of rnd) { let top = null;
+    const os = v.cat === 'outer' ? [v, ...(canMid(v) ? O.filter(o => OVER_SUBS.includes(o.sub)) : [])] : x.band.outer?.need || cold ? O : [...O, null];
+    for (const o of os) for (const mid of v.cat === 'outer' && o !== v ? [v] : [null]) { if (mid && !isJk(mid)) continue;   // 코트 속 니트·플리스는 시도에서 뺌 (3번 확인: 6:5, 겹치지 않은 시도 12:2)
+      if (mid && isJk(mid) && !(o && o.fit === 'over' && /롱/.test(o.memo || ''))) continue; if (mid && (mid === o || (/후드/.test((mid.memo || '') + mid.sub) && /후드|더플/.test((o?.memo || '') + (o?.sub || ''))))) continue;   // 모자 두 개 X
+     
+      for (const t of v.cat === 'top' ? [v] : T) for (const inn of mid ? [null] : [null, ...I]) { if (inn === t || (t.sub === '후드티' && /후드|더플/.test((o?.memo || '') + (o?.sub || '')))) continue;
+        for (const b of v.cat === 'bottom' ? [v] : B) { if (muddy(b, t)) continue; if (!okLay(v, mid, t, inn) || !okTone(o, mid, t, inn)) break; const c = comboScore(x, t, inn, b, o, S[0], mid); if (!c || done.has(key(c))) continue;
+          const w = c.score + (three.slice(0, 2).some(p => p.t === t) ? 8 : 0) + (three.slice(0, 2).some(p => p.b === b) ? 6 : 0) + (o && three.slice(0, 2).some(p => p.o === o) ? 4 : 0) + (mid && !isJk(mid) ? Math.max(0, 25 - layGap(o, mid, t)) * .6 : 0) + rec(t) + rec(b) + rec(o) + rec(mid) + (tl[pk(t, inn)] && tl[pk(t, inn)] !== date ? Math.max(0, 14 - dayGap(tl[pk(t, inn)], date)) : 0); if (!top || w < top.w) top = { w, c }; } } }
+    if (!top || top.c.score > lim) continue;
+    let c = top.c; for (const s of S.slice(1)) { const q = comboScore(x, c.t, c.in, c.b, c.o, s, c.mid); if (q && q.score < c.score) c = q; }
+    fresh.push([top.w * .5 + Math.random() * 8 + (v.cat === lastCat ? 10 : 0), c, v]); }
+  if (!fresh.length) return null;
+  const [, c, v] = fresh.sort((p, q) => p[0] - q[0])[0]; addExtras(c, x.wd); c.ce = c.ce || ceOf(c); c.role = 'try'; c.tie = null; c.tieHow = null; c.tryId = v.id; tl[v.id] = date; tl[pk(c.t, c.in)] = date; for (const [k, d] of Object.entries(tl)) if (dayGap(d, date) > 60) delete tl[k]; ls.set('tryLog', tl); return c;
+}
+function withTry(three, avoid) {   // 3안만 바꿈. 3안만 좋았던 착장이면 2안과 자리를 바꿔 지킴, 둘 다면 2안만 남김
+  if (!tryOn() || three.length !== 3 || !tryDay(todayStr(state.day))) return three;
+  const l = three[2].look?.mine && !three[1].look?.mine ? [three[0], three[2], three[1]] : three.slice(); let c = null; try { c = tryCombo(l, avoid); } catch (e) { console.warn(e); }
+  if (c) { l[2] = c; capTies(l); return l; } return three;
+}
+function noteSeen(list, date) { const m = ls.get('itemSeen', {}); for (const c of list) for (const i of [c.o, c.mid, c.t, c.in, c.b]) if (i) m[i.id] = date; for (const [k, d] of Object.entries(m)) if (dayGap(d, date) > 60) delete m[k]; ls.set('itemSeen', m); }
 // 이 옷으로 코디하기 (옷장·오늘 탭에서). v2.42 여러 벌이면 ids
 const anchorItems = () => (state.anchorIds || []).map(id => state.items.find(i => i.id === id)).filter(Boolean);
 const anchorArg = () => { const a = anchorItems(); return a.length > 1 ? a : a[0] || null; };
@@ -7522,6 +7620,7 @@ $('fMaterial').onclick = e => { const b = e.target.closest('button'); if (!b) re
 $('fBrand').oninput = e => { draft.brand = e.target.value.trim().slice(0, 20); };
 { const drawLL = () => $('likeLayer').classList.toggle('on', !!ls.get('likeLayer', false)); drawLL();
   $('likeLayer').onclick = () => { ls.set('likeLayer', !ls.get('likeLayer', false)); drawLL(); recompute(true); };
+  const drawTN = () => $('tryNew').classList.toggle('on', tryOn()); drawTN(); $('tryNew').onclick = () => { ls.set('tryNew', !tryOn()); drawTN(); recompute(true); };   // v3.5
   const drawCP = () => $('coatPref').classList.toggle('on', coatPref()); drawCP();
   $('coatPref').onclick = () => { ls.set('coatPref', !coatPref()); drawCP(); recompute(true); };
   const drawKT = () => $('knitTee').classList.toggle('on', knitTeeOn()); drawKT();
