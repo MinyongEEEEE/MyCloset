@@ -440,6 +440,21 @@ button:active,summary:active{opacity:.55}
 .bband{position:absolute;pointer-events:none}
 /* v3.5 */
 .tryrow{font-size:13px;color:var(--muted);text-align:center;margin:6px 0 2px}.tryrow b{color:var(--ink,inherit);margin-right:4px}
+
+/* v3.19 */
+.card.fold>h3{margin:-16px!important;padding:16px!important;min-height:52px}
+.wstrip{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}.wstrip::-webkit-scrollbar{display:none}.wstrip span{flex:none;font-size:12px;font-weight:600;color:var(--sub);margin-right:2px}.wstrip button{flex:1 0 40px;max-width:46px;height:46px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--tile)}.wstrip button img{width:100%;height:100%;object-fit:contain;display:block}.wstrip button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+#outfitCard .tline button{border:1px solid var(--line);border-radius:999px;background:var(--card);padding:0 12px;font-size:13px}
+#catSeg{position:sticky;top:0;z-index:5;background:var(--bg);margin:6px -16px 0;padding:calc(8px + var(--top)) 16px 8px}
+#closetQ{border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;min-height:46px;padding:0 14px;font-size:16px;-webkit-appearance:none;appearance:none}
+#multiBar{position:fixed;left:12px;right:12px;bottom:calc(74px + var(--bottom));z-index:7;max-width:616px;margin:0 auto;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.buyc{aspect-ratio:auto;background:none;overflow:visible;border-radius:0}.buyc::after{display:none}.buyc .bp{position:relative;aspect-ratio:4/5;border-radius:14px;overflow:hidden;background:var(--soft)}.buyc .bp::after{content:'';position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.62))}.buyc .ba{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.buyc .ba button{min-height:40px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13px;font-weight:600}
+.ins button.lk{width:34px;height:34px;left:3px;bottom:3px;font-size:18px}
+.sv .nm{white-space:normal;font-size:13px;line-height:1.35;word-break:keep-all}.ai-status:empty{display:none}.itemact{scroll-margin-bottom:calc(76px + var(--bottom))}
+.sw{white-space:nowrap;min-width:max-content;display:inline-flex;align-items:center;gap:8px;min-height:40px;border:0;background:none;padding:0;font-size:13px;font-weight:600}.sw.wide{width:100%;justify-content:space-between;font-size:15px}.sw i{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:var(--line);transition:background .2s}.sw i::after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}.sw[aria-checked=true] i{background:var(--ink)}.sw[aria-checked=true] i::after{transform:translateX(18px);background:var(--card)}
+.seg4{display:grid;grid-template-columns:repeat(4,auto);background:var(--soft);border-radius:14px;padding:4px}.seg4 button{min-height:40px;padding:0 4px;border:0;border-radius:11px;background:none;color:var(--sub);font-size:14px;font-weight:600;white-space:nowrap}.seg4 button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+@media (max-width:400px){.card.fold>h3{margin:-13px!important;padding:13px!important}#catSeg{margin:6px -12px 0;padding:calc(8px + var(--top)) 12px 8px}}
+.mini-btn{min-height:38px;font-size:13px;padding:0 12px}
 </style>
 </head>
 <body>
@@ -463,12 +478,12 @@ button:active,summary:active{opacity:.55}
 <section class="page" id="p-closet"><div class="wrap stack">
   <div class="head"><h1>옷장 <span class="muted small" id="count"></span></h1><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
   <div class="row"><button class="btn pri" id="addOpen">+ 옷 추가</button><button class="btn dark" id="multiBtn">옷 골라서 코디하기</button></div>
-  <div class="card stack" id="multiBar" hidden style="position:sticky;top:8px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.12)"><div class="small" id="multiText"></div><div class="row"><button class="btn" id="multiCancel">취소</button><button class="btn dark" id="multiRun" style="flex:1.8">이걸로 코디하기</button></div></div>
+  <div class="card stack" id="multiBar" hidden><div class="small" id="multiText"></div><div class="row"><button class="btn" id="multiCancel">취소</button><button class="btn dark" id="multiRun" style="flex:1.8">이걸로 코디하기</button></div></div>
   <div class="card stack" id="shotBar" hidden><div class="small" id="shotText"></div><div class="row"><button class="btn" id="shotAll">전체 선택</button><button class="btn" id="shotCancel">취소</button><button class="btn dark" id="shotRun" style="flex:1.5">만들기</button></div></div>
   <input type="file" id="bulkFile" accept="image/*" multiple hidden>
   <div class="card" id="bulkBar" hidden><div id="bulkText" class="small"></div><div class="prog"><i id="bulkProg"></i></div></div>
   <div class="seg" id="catSeg"></div>
-  <div class="row" style="align-items:center;gap:8px"><span class="small muted" style="flex:none">정렬</span><select id="closetSort" style="flex:1">
+  <div class="row" style="align-items:center;gap:8px"><input type="search" id="closetQ" placeholder="옷 찾기" aria-label="옷 찾기" enterkeyhint="search" autocomplete="off" style="flex:1.35;min-width:0"><select id="closetSort" aria-label="정렬" style="flex:1;min-width:0">
     <option value="now">지금 날씨에 맞는 순</option><option value="new">최근 등록순</option><option value="old">오래된 등록순</option><option value="most">많이 입은 순</option><option value="least">적게 입은 순</option>
     <option value="stale">오래 안 입은 순</option><option value="color">색깔별</option><option value="kind">종류별</option><option value="warm">두꺼운 순</option><option value="brand">브랜드별</option></select></div>
   <div id="closetGrid"></div>
@@ -478,22 +493,23 @@ button:active,summary:active{opacity:.55}
 <!-- ===================== 3. 기록 ===================== -->
 <section class="page" id="p-log"><div class="wrap stack">
   <div class="head"><h1>코디북</h1><button class="btn" id="logBack" style="min-height:40px">닫기</button></div>
-  <div class="card stack">
+  <div class="seg4" id="logSeg"><button data-l="saved">저장한 코디</button><button data-l="worn">입은 기록</button><button data-l="rep">리포트</button><button data-l="trip">여행 짐</button></div>
+  <div class="card stack" data-lt="saved">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>저장한 코디</h3><button class="head-btn" id="obNew">+ 직접 만들기</button></div>
     <div id="savedList"></div>
   </div>
-  <div class="card stack">
+  <div class="card stack" data-lt="rep">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>월간 리포트</h3><div class="seg" id="repSeg"><button data-m="0" class="on">이번 달</button><button data-m="1">지난 달</button></div></div>
     <div id="report"></div>
   </div>
-  <div class="card stack">
+  <div class="card stack" data-lt="trip">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>여행 짐 싸기</h3><button class="head-btn" id="tripNew">+ 새 여행</button></div>
     <div id="tripSummary"></div>
   </div>
-  <div class="card"><h3 style="font-size:17px;margin-bottom:8px">최근 2주</h3><div id="recentLogs"></div></div>
-  <div class="card foldme"><h3 style="font-size:17px;margin-bottom:8px">많이 입은 옷</h3><div id="topWorn"></div></div>
-  <div class="card foldme"><h3 style="font-size:17px;margin-bottom:4px">30일 넘게 안 입은 옷</h3><div class="small muted" style="margin-bottom:8px">정리하거나 다시 꺼내 입을 후보예요</div><div id="unworn"></div></div>
-  <div class="card foldme"><h3 style="font-size:17px;margin-bottom:4px">보관해도 될 옷</h3><div class="small muted" style="margin-bottom:8px">추구미 사진에 한 장도 안 나오고, 같이 입을 짝도 거의 없는 옷이에요. 보관하면 추천에서 빠지고, 옷장 → 보관 중에서 언제든 꺼낼 수 있어요</div><div id="keepList"></div></div>
+  <div class="card" data-lt="worn"><h3 style="font-size:17px;margin-bottom:8px">최근 2주</h3><div id="recentLogs"></div></div>
+  <div class="card foldme" data-lt="worn"><h3 style="font-size:17px;margin-bottom:8px">많이 입은 옷</h3><div id="topWorn"></div></div>
+  <div class="card foldme" data-lt="worn"><h3 style="font-size:17px;margin-bottom:4px">30일 넘게 안 입은 옷</h3><div class="small muted" style="margin-bottom:8px">정리하거나 다시 꺼내 입을 후보예요</div><div id="unworn"></div></div>
+  <div class="card foldme" data-lt="worn"><h3 style="font-size:17px;margin-bottom:4px">보관해도 될 옷</h3><div class="small muted" style="margin-bottom:8px">추구미 사진에 한 장도 안 나오고, 같이 입을 짝도 거의 없는 옷이에요. 보관하면 추천에서 빠지고, 옷장 → 보관 중에서 언제든 꺼낼 수 있어요</div><div id="keepList"></div></div>
 </div></section>
 
 <!-- ===================== 4. 설정 ===================== -->
@@ -513,12 +529,13 @@ button:active,summary:active{opacity:.55}
   <div class="card stack fold open" id="boardCard">
     <h3 id="boardH" role="button" tabindex="0"><span>추구미 보드 <span class="small muted" id="boardN" style="font-weight:400"></span></span></h3>
     <div class="small muted">마음에 드는 코디 캡처를 넣어 주세요. ♥는 탐나는 사진이라 더 크게 반영해요</div>
+    <div class="row" id="boardRow"><button class="btn pri" id="inspoAdd">+ 캡처 추가</button><button class="btn" id="inspoEdit">사진 정리</button></div>
     <div id="insBar" hidden><span id="insBarTxt">지울 사진을 눌러 고르세요</span><button class="mini-btn" id="insSelAll">다 고르기</button><button class="mini-btn" id="insDel" style="background:#a33a2c;color:#fff;border-color:#a33a2c">지우기</button><button class="mini-btn" id="insDone">끝</button></div>
     <div class="ins-grid" id="inspoGrid"></div>
     <input type="file" id="inspoFile" accept="image/*" multiple hidden>
-    <div class="row"><button class="btn" id="inspoAdd">캡처 추가</button><button class="btn pri" id="inspoRun">AI로 분석하기</button></div>
     <div class="ai-status" id="inspoStatus"></div>
     <div id="readBar"></div>
+    <button class="btn" id="inspoRun">AI로 분석하기</button>
   </div>
   <div id="inspoResult"></div>
   <div class="card stack foldme"><h3>체형, 핏, 무드 고르기</h3>
@@ -618,7 +635,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.18</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.19</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -3175,7 +3192,7 @@ function cgCard(D) {
   if (D.none) return '<h3>내 추구미</h3><p class="small muted" style="margin:0">♥가 ' + CG_MIN + '장부터 추측을 세우기 시작해요. 지금 ' + D.hearts + '장이에요</p>' + cgBtns();
   const H = D.M.HY.list, f = H.filter(h => h.st === 2 && !h.shaky), g = H.filter(h => h.st !== 2 || h.shaky), top = [...f, ...g].slice(0, state.cgMore ? 12 : 3), df = cgSnapDiff(D), T = D.M.tr, wk = ls.get('cgW', null);
   const news = [...(df ? [[[...new Set([...df.firm, ...df.neu.filter(id => f.some(h => h.id === id))])], '확실해짐'], [df.neu.filter(id => !f.some(h => h.id === id)), '새 추측'], [df.weak, '약해짐'], [df.gone, '사라짐']].filter(x => x[0].length).map(([l, t]) => t + ': ' + l.slice(0, 2).map(cgNm).join(', ')) : []), ...(T.up.length ? ['요즘 더 끌리는 것: ' + T.up.slice(0, 2).map(CG2.hname).join(', ')] : []), ...(T.down.length ? ['요즘 식은 것: ' + T.down.slice(0, 2).map(CG2.hname).join(', ')] : [])];
-  return '<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">내 추구미 <span class="small muted" style="font-weight:400">♥ ' + D.hearts + '장</span></h3><button class="mini-btn" id="cgUse" style="flex:none">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div>' +
+  return '<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">내 추구미 <span class="small muted" style="font-weight:400">♥ ' + D.hearts + '장</span></h3><button class="sw" role="switch" aria-checked="' + !!state.useInspo + '" id="cgUse" style="flex:none"><span>추천에 반영</span><i></i></button></div>' +
     '<p class="cg-h">' + (f.length ? '거의 확실한 취향 ' + f.length + '개' + (g.length ? ', 확인 중인 추측 ' + g.length + '개' : '') : g.length ? '아직 확실한 건 없고, 추측 ' + g.length + '개를 확인하고 있어요</p><p class="small muted" style="margin:0">추측은 아직 우연일 수도 있어요. 안 맞으면 저절로 사라져요' : '아직 뚜렷한 게 안 보여요. ♥를 더 눌러 주세요') + '</p>' +
     (news.length ? '<div>' + news.map(t => '<p class="small" style="margin:0 0 4px">' + esc(t) + '</p>').join('') + '</div>' : '') + cgLedger(D, top) +
     cgBtns() + '<button class="mini-btn" id="cgMore" aria-expanded="' + !!state.cgMore + '">' + (state.cgMore ? '자세히 접기' : '자세히 보기') + '</button>' + (state.cgMore ? cgAskBox(D) + cgDetail(D, wk) : '');
@@ -5631,20 +5648,19 @@ function renderOutfit() {
       return m.length ? '<div class="minirow plan-note">' + m.join('') + '</div>' : ''; })()) +
     '<div class="opt" id="optSeg">' + state.combos.map((x, k) => '<button data-k="' + k + '" class="' + (k === ck ? 'on' : '') + '">' + (k + 1) + '안</button>').join('') + '</div>' +
     boardView(c, true) + (bandShow(c) ? '<div class="tryrow"><b>이너 포인트</b> ' + esc(josa(swapName(c.u), '을', '를')) + (c.u.sub === '긴팔티' ? ' 목, 소매, 밑단에' : ' 목과 밑단에') + ' 살짝 보이게 입어요</div>' : '') + (c.tie ? '<div class="tryrow">' + esc(josa(swapName(c.tie), '은', '는')) + ' 입지 말고 ' + (c.tieHow === '허리' ? '허리에 묶어요' : '어깨에 둘러요') + '</div>' : '') + (c.role === 'try' && [c.o, c.mid, c.t, c.in, c.b].some(i => i?.id === c.tryId) ? '<div class="tryrow"><b>새로운 시도</b> 요즘 안 나오던 ' + esc(josa(swapName(state.items.find(i => i.id === c.tryId)), '을', '를')) + ' 꺼내 봤어요</div>' : '') +
+    '<div class="wstrip" id="itemChips"><span>바꿀 옷</span>' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '" aria-label="' + esc(shortName(i)) + ' 바꾸기"><img src="' + TH(pic(i)) + '" alt=""></button>').join('') + '</div>' +   // v3.19 누를 수 있는 옷을 눈에 보이게
     (() => { const sel = state.selItem && [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].find(i => i && i.id === state.selItem);
       if (!sel) return state.undo && state.undo.k === ck ? '<div class="minirow"><button class="mini-btn" id="undoBtn">방금 바꾼 거 되돌리기</button></div>' : '';
       const core = sel === c.t || sel === c.b;   // 상의·하의는 빼면 코디가 안 되니 바꾸기만
       return '<div class="itemact" id="itemAct"><div class="ia-name">' + esc(sel.memo && sel.memo !== '샘플' ? sel.memo : sel.color + ' ' + sel.sub) + '</div><div class="ia-btns">' +
         '<button class="btn dark" data-a="swap">이것만 바꾸기</button>' + (core ? '' : '<button class="btn" data-a="drop">이것만 빼기</button>') +
         (sel === c.u || sel === c.tie ? '' : '<button class="btn" data-a="pin">이걸로 3세트</button>') + '<button class="btn" data-a="excl">' + dayW + '은 안 입기</button></div></div>'; })() +
-    (state.selItem || ls.get('tapSeen', 0) ? '' : '<div class="small muted" style="text-align:center">사진 속 옷을 누르면 그것만 바꿀 수 있어요</div>') +
-    '<div class="tline"><b>' + esc((c.o ? shortName(c.o) + '에 ' : '') + shortName(c.t)) + '</b><button id="moreBtn" aria-expanded="' + more + '">' + (more ? '접기' : '더 보기') + '</button>' + (sub1 ? '<p>' + esc(sub1) + '</p>' : '') + '</div>' +
+    '<div class="tline"><b>' + esc((c.o ? shortName(c.o) + '에 ' : '') + shortName(c.t)) + '</b><button id="moreBtn" aria-expanded="' + more + '">' + (more ? '접기' : '이유 보기') + '</button>' + (sub1 ? '<p>' + esc(sub1) + '</p>' : '') + '</div>' +
     '<div class="acts"><button id="likeBtn" class="' + (likedNow(c) ? 'on' : '') + '" aria-pressed="' + !!likedNow(c) + '">' + ICO.heart + '좋아요</button><button id="nopeBtn">' + ICO.no + '별로예요</button><button id="saveOb">' + ICO.book + '저장</button><button id="refreshBtn">' + ICO.swap + '다른 코디</button></div>' +
     '<button class="btn pri wearb" id="wearBtn">' + (worn ? '이걸로 바꾸기' : dayW + ' 이걸로 입기') + '</button>' +
     (exclFor(todayStr(state.day)).length ? '<div class="minirow"><button class="mini-btn" id="exclReset">뺀 옷 ' + exclFor(todayStr(state.day)).length + '벌 다시 넣기</button></div>' + restLine() : '') +
     '<div id="moreBox" class="stack"' + (more ? '' : ' hidden') + '>' + (more ? cgRow(c) : '') +
     diagnosisBox(c, rns[ck] || {}, ck) +
-    '<div class="chips" id="itemChips">' + [c.o, c.mid, c.t, c.in, c.u, c.b, c.s, c.tie, c.bag, ...(c.acc || [])].filter(Boolean).map(i => '<button data-id="' + esc(i.id) + '" class="' + (state.selItem === i.id ? 'on' : '') + '">' + (i === c.u ? '속: ' : i === c.mid ? '코트 안: ' : i === c.tie ? (c.tieHow === '허리' ? '허리에 묶기: ' : '어깨에 두르기: ') : '') + esc(i.memo && i.memo !== '샘플' ? i.memo : i.color + ' ' + i.sub) + '</button>').join('') + '</div>' +
     (() => { const lm = c.look && (state.useInspo || c.look.mine) ? lookMatch(c, c.look) : null; if (!lm) return '';   // v2.40 어느 사진을 따라 했는지
       if (c.look.mine) { const ch = [c.t, c.in, c.b].filter(i => i && !c.look.orig.has(i.id));   // v2.44 좋았던 착장 변형
         return '<button class="lkrow" id="lkRow" data-id="' + esc(c.look.id) + '" data-look="1"><img src="' + TH(c.look.photo) + '" alt="" style="object-fit:contain;background:var(--tile)"><span>' + esc(c.look.note) + (ch.length ? '을 바꿔 입었어요<small>' + esc(ch.map(shortName).join(', ')) + '만 다른 옷이에요' : '을 그대로 다시 입어요<small>좋았던 그날 옷 그대로예요') + ' · 눌러서 비교</small></span></button>'; }   // v2.64
@@ -5677,12 +5693,12 @@ function renderOutfit() {
   $('likeBtn').onclick = () => toggleLike(c);
   if ($('cgSwapBtn')) $('cgSwapBtn').onclick = () => cgDoSwap(c, ck);
   if ($('lkRow')) $('lkRow').onclick = () => openLiked($('lkRow').dataset.id, $('lkRow').dataset.look ? c : null);
-  $('itemChips').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.selItem = state.selItem === b.dataset.id ? null : b.dataset.id; renderOutfit(); };
+  $('itemChips').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.selItem = state.selItem === b.dataset.id ? null : b.dataset.id; renderOutfit(); $('itemAct')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   // 그림에서 옷 누르기: 누끼의 투명한 부분은 건너뛰고 실제로 옷이 있는 그림을 고름
   { let x0 = null, y0 = 0; const bd = $('outBoard');   // v3.0 옆으로 밀면 다음 안
     bd.addEventListener('touchstart', e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
     bd.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return; const k = ck + (dx < 0 ? 1 : -1); if (k < 0 || k >= state.combos.length) return; state.pick = k; state.selItem = null; state.undo = null; renderOutfit(); }, { passive: true }); }
-  $('outBoard').onclick = e => { const wo = e.target.closest('[data-wo]'); if (wo) { Object.assign(c, wornOpt(c, wo.dataset.wo)); savePicks(); state.selItem = null; renderOutfit(); return; } if (e.target.closest('.wvb')) { wornFlip(); state.selItem = null; renderOutfit(); return; } const id = boardHit(e); if (id) ls.set('tapSeen', 1); state.selItem = id && state.selItem !== id ? id : null; renderOutfit(); };
+  $('outBoard').onclick = e => { const wo = e.target.closest('[data-wo]'); if (wo) { Object.assign(c, wornOpt(c, wo.dataset.wo)); savePicks(); state.selItem = null; renderOutfit(); return; } if (e.target.closest('.wvb')) { wornFlip(); state.selItem = null; renderOutfit(); return; } const id = boardHit(e); if (id) ls.set('tapSeen', 1); state.selItem = id && state.selItem !== id ? id : null; renderOutfit(); $('itemAct')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { const u = state.undo; state.undo = null; if (!u) return; state.combos[u.k] = u.c; savePicks(); renderOutfit(); };
   if ($('itemAct')) $('itemAct').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -5769,10 +5785,12 @@ function fitsToday(c) {
 }
 function renderSaved() {
   const list = (state.outfits || []).slice().sort((a, b) => b.at - a.at);
-  $('savedList').innerHTML = list.length ? '<div class="saved">' + list.map(r => {
-    const c = obCombo(r);
-    return '<button class="sv" data-id="' + esc(r.id) + '">' + boardView(c, false, 'card') + '<div class="nm">' + esc(r.name || '내 코디') + '</div>' +
-      (fitsToday(c) ? '<span class="tag">' + (state.day ? '내일' : '오늘') + ' 날씨에 맞음</span>' : '') + '</button>';
+  // v3.19 이름을 안 붙인 코디는 옷 이름으로 보여 줌 (저장된 이름은 그대로), 날씨에 맞는 것만 보기
+  const fit = list.filter(r => fitsToday(obCombo(r))), on = state.savedFit && fit.length, dw = state.day ? '내일' : '오늘';
+  $('savedList').innerHTML = list.length ? (fit.length && fit.length < list.length ? '<div class="chips" id="savedSeg" style="margin-bottom:10px"><button data-f="" class="' + (on ? '' : 'on') + '">전체 ' + list.length + '</button><button data-f="1" class="' + (on ? 'on' : '') + '">' + dw + ' 날씨에 맞는 것 ' + fit.length + '</button></div>' : '') + '<div class="saved">' + (on ? fit : list).map(r => {
+    const c = obCombo(r), nm = r.name && r.name !== '내 코디' ? r.name : [c.o || c.t, c.o ? c.t : c.b].filter(Boolean).map(shortName).join(', ') || '내 코디';
+    return '<button class="sv" data-id="' + esc(r.id) + '">' + boardView(c, false, 'card') + '<div class="nm">' + esc(nm) + '</div>' +
+      (!on && fitsToday(c) ? '<span class="tag">' + (state.day ? '내일' : '오늘') + ' 날씨에 맞음</span>' : '') + '</button>';
   }).join('') + '</div>' : '<div class="small muted">오늘 탭에서 마음에 드는 코디를 "저장"하거나, 직접 만들어 보세요.</div>';
   wornMinis($('savedList'));
 }
@@ -6796,13 +6814,14 @@ function renderCloset() {
   $('catSeg').innerHTML = chips.map(([k, v]) =>
     '<button data-cat="' + k + '" class="' + (state.filter === k ? 'on' : '') + '">' + v + ' ' + countOf(k) + '</button>').join('');
   $('count').textContent = '총 ' + state.items.length + '벌';
-  const list = sortItems(state.items.filter(i => state.filter === 'all' || (state.filter === 'review' ? i.review : state.filter === 'stored' ? i.stored : i.cat === state.filter)));
+  const qs = ($('closetQ').value || '').trim().toLowerCase().split(/\s+/).filter(Boolean), hit = i => { const h = [i.color, i.sub, SHORT_SUB[i.sub], CATS[i.cat], i.brand, i.memo].filter(Boolean).join(' ').toLowerCase(); return qs.every(w => h.includes(w)); };   // v3.19 옷 찾기
+  const list = sortItems(state.items.filter(i => hit(i)).filter(i => state.filter === 'all' || (state.filter === 'review' ? i.review : state.filter === 'stored' ? i.stored : i.cat === state.filter)));
   $('closetSort').value = ls.get('closetSort', 'now');
   $('closetGrid').innerHTML = list.length
     ? '<div class="grid">' + list.map(i =>
         '<button class="item' + (i.stored ? ' stored' : '') + (state.shotPick?.has(i.id) || state.multiPick?.includes(i.id) ? ' picked' : '') + '" data-id="' + esc(i.id) + '"><img src="' + TH(pic(i)) + '" alt="" loading="lazy" style="' + (isCut(i) ? 'object-fit:contain;padding:8px;background:var(--tile)' : '') + '">' + (i.review ? '<span class="badge">확인</span>' : i.stored ? '<span class="badge st">보관</span>' : i.basic ? '<span class="badge st">기본</span>' : '') +
         '<div class="meta"><span class="dot" style="background:' + colorOf(i.color)[1] + '"></span><span class="t">' + esc(shortName(i)) + '</span></div></button>').join('') + '</div>'
-    : '<div class="card empty-box"><p class="muted">아직 등록한 옷이 없어요.<br>위의 옷 추가 버튼으로 넣어 보세요.</p></div>';
+    : qs.length ? '<div class="card empty-box"><p class="muted">찾는 옷이 없어요. 다른 말로 찾아보세요</p></div>' : '<div class="card empty-box"><p class="muted">아직 등록한 옷이 없어요.<br>위의 옷 추가 버튼으로 넣어 보세요.</p></div>';
 }
 
 /* =========================================================
@@ -7486,9 +7505,8 @@ function recBind() {
 function buyGridHtml(pr, imgs) {   // v3.4 '사진 수'가 아니라 '사진엔 있는데 내 옷장에 없는 자리'로. 내 답(사고 싶어요·굳이·이미 있어요)을 기억
   const all = gapQueue(imgs), cut = state.gapAll ? all : all.slice(0, BUY_SHOW), off = Object.entries(gapAns()).filter(([k, v]) => v.a !== 'want' && GAR_K[k.split('|')[0]]);
   state.gapFull = all; state.buyList = cut; state.buyPics = cut.map(m => m.pics.slice(0, 8));
-  return (cut.length ? '<div class="buyg">' + cut.map((m, k) => '<div class="buyc" role="button" tabindex="0" data-k="' + k + '"><img src="' + TH(m.pics[0].photo) + '" alt="" loading="lazy" style="object-position:' + buyPos(m) + '">' +
-      '<button class="bskip" data-act="skip" aria-label="굳이">✕</button><button class="bgot" data-act="buy">샀어요</button>' +
-      '<span class="bn"><span class="bc">' + esc(CATS[m.cat] || '') + '</span>' + esc(m.name) + '<span class="bu">' + esc(m.stat) + '</span></span></div>').join('') + '</div>' : '<div class="small muted">지금은 빈자리가 없어요</div>') +
+  return (cut.length ? '<div class="buyg">' + cut.map((m, k) => '<div class="buyc" role="button" tabindex="0" data-k="' + k + '"><div class="bp"><img src="' + TH(m.pics[0].photo) + '" alt="" loading="lazy" style="object-position:' + buyPos(m) + '">' +
+      '<span class="bn"><span class="bc">' + esc(CATS[m.cat] || '') + '</span>' + esc(m.name) + '<span class="bu">' + esc(m.stat) + '</span></span></div><div class="ba"><button data-act="buy">샀어요</button><button data-act="skip">빼기</button></div></div>').join('') + '</div>' : '<div class="small muted">지금은 빈자리가 없어요</div>') +
     '<div class="row" style="margin-top:6px">' + (all.length > BUY_SHOW ? '<button class="mini-btn" id="gapMore">' + (state.gapAll ? '접기' : '나머지 ' + (all.length - BUY_SHOW) + '개 보기') + '</button>' : '') + (off.length ? '<button class="mini-btn" id="gapOff">뺀 것 ' + off.length + '개</button>' : '') + '</div>' +
     (state.gapOff && off.length ? '<div class="stack" style="margin-top:6px">' + off.map(([k, v]) => '<div class="row" style="align-items:center"><span class="small" style="flex:1">' + esc(k.endsWith('|*') ? GAR_K[k.split('|')[0]][0] + ' 전부' : garName(k)) + ' <span class="muted">' + (v.a === 'no' ? '굳이' : '이미 있어요') + '</span></span><button class="mini-btn" data-back="' + esc(k) + '" style="flex:none">다시 보기</button></div>').join('') + '</div>' : '');
 }
@@ -7577,7 +7595,7 @@ async function renderShop() {
   box.innerHTML = recHtml(imgs) +
     '<div class="card stack" id="buyCard"><h3 id="buySec">사야 할 아이템</h3><div>' +
     '<div class="small muted" style="margin:0 0 8px">저장한 사진에 자주 나오는데 내 옷장에 없는 옷이에요</div>' + buyGridHtml(pr, imgs) +
-      '<div class="small muted" style="margin-top:6px">누르면 사진과 가장 비슷한 내 옷을 비교해 볼 수 있어요</div>' +
+      '<div class="small muted" style="margin-top:6px">사진을 누르면 가장 비슷한 내 옷과 비교해 볼 수 있어요</div>' +
       '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
       '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
       '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
@@ -7612,13 +7630,12 @@ async function renderInspo() {
   const allI = imgs.sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0) || a.at - b.at), ED = !!state.inspoEdit, showI = state.inspoAll || ED ? allI : allI.slice(0, 12);
   $('boardN').textContent = allI.length ? allI.length + '장' : ''; { const bc = $('boardCard'), h = $('boardH'); bc.classList.toggle('open', !ls.get('boardFold', false)); h.setAttribute('aria-expanded', bc.classList.contains('open')); h.onclick = () => { const o = bc.classList.toggle('open'); ls.set('boardFold', !o); h.setAttribute('aria-expanded', o); }; }   // v3.18 접은 상태를 기억
   state.inspoIds = allI.map(i => i.id); const SEL = state.inspoSel || (state.inspoSel = new Set());   // v2.50 정리 모드 (사용자: "너무 많아서 정리하고픈데", 고른 것: 여러 장 골라 한 번에, 완전히 삭제)
-  $('inspoGrid').classList.toggle('edit', ED); $('insBar').hidden = !ED; if (ED) { $('insBarTxt').textContent = SEL.size ? SEL.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !SEL.size; $('insSelAll').textContent = SEL.size === allI.length ? '다 빼기' : '다 고르기'; }
-  $('inspoGrid').innerHTML = allI.length ? showI.map(i => ED ? '<div class="ins' + (SEL.has(i.id) ? ' sel' : '') + '" data-pick="' + esc(i.id) + '"><img src="' + TH(i.photo) + '" alt="" loading="lazy"></div>' : '<div class="ins"><img src="' + TH(i.photo) + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button><button class="lk' + (i.liked ? ' on' : '') + '" data-like="' + esc(i.id) + '" aria-label="탐나요">♥</button></div>').join('') +
-      (allI.length > 12 && !ED ? '<button class="btn" id="inspoMore" style="grid-column:1/-1">' + (state.inspoAll ? '접기' : '모두 보기 · ' + allI.length + '장') + '</button>' : '') +
-      (!ED && allI.length > 1 ? '<button class="btn" id="inspoEdit" style="grid-column:1/-1">여러 장 골라 정리하기</button>' : '')
+  $('inspoGrid').classList.toggle('edit', ED); $('boardRow').hidden = ED; $('inspoEdit').hidden = allI.length < 1; $('insBar').hidden = !ED; if (ED) { $('insBarTxt').textContent = SEL.size ? SEL.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !SEL.size; $('insSelAll').textContent = SEL.size === allI.length ? '다 빼기' : '다 고르기'; }
+  $('inspoGrid').innerHTML = allI.length ? showI.map(i => ED ? '<div class="ins' + (SEL.has(i.id) ? ' sel' : '') + '" data-pick="' + esc(i.id) + '"><img src="' + TH(i.photo) + '" alt="" loading="lazy"></div>' : '<div class="ins"><img src="' + TH(i.photo) + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button class="lk' + (i.liked ? ' on' : '') + '" data-like="' + esc(i.id) + '" aria-label="탐나요">♥</button></div>').join('') +
+      (allI.length > 12 && !ED ? '<button class="btn" id="inspoMore" style="grid-column:1/-1">' + (state.inspoAll ? '접기' : '모두 보기 · ' + allI.length + '장') + '</button>' : '')
     : '<div class="small muted" style="grid-column:1/-1">아직 캡처가 없어요</div>';
   { const un = imgs.filter(i => !i.dup && !i.note && !i.gar);   // v3.4 새 사진 자동으로 읽기
-    $('readBar').innerHTML = '<div class="chips"><button id="readTg" class="' + (autoRead() ? 'on' : '') + '">새 사진 자동으로 읽기 ' + (autoRead() ? '켜짐' : '꺼짐') + '</button>' + (un.length && aiKey() ? '<button id="readUn">안 읽은 사진 ' + un.length + '장 읽기</button>' : '') + '</div><div class="small muted" style="margin-top:4px">사진을 넣으면 Claude가 옷을 읽어 살 옷 탭을 고쳐요. 사진은 Anthropic으로 보내지고 한 장에 몇 원 들어요</div>';
+    $('readBar').innerHTML = '<button id="readTg" class="sw wide" role="switch" aria-checked="' + !!autoRead() + '"><span>새 사진 자동으로 읽기</span><i></i></button>' + (un.length && aiKey() ? '<button class="btn" id="readUn" style="width:100%">안 읽은 사진 ' + un.length + '장 읽기</button>' : '') + '<div class="small muted" style="margin-top:4px">사진을 넣으면 Claude가 옷을 읽어 살 옷 탭을 고쳐요. 사진은 Anthropic으로 보내지고 한 장에 몇 원 들어요</div>';
     $('readTg').onclick = () => { ls.set('autoRead', !autoRead()); renderInspo(); }; if ($('readUn')) $('readUn').onclick = () => readNew(un.map(i => i.id)); }
   renderCg();
   $('inspoRun').textContent = inspoProfile() ? '다시 분석하기' : 'AI로 분석하기';
@@ -8309,6 +8326,7 @@ $('wishClose').onclick = () => $('wishSheet').classList.remove('on');
 $('buyClose').onclick = () => $('buySheet').classList.remove('on');
 $('updFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d?.kind !== 'closet-update') { toast('업데이트 파일이 아니에요. 백업은 설정에서 가져와 주세요'); return; } await importUpdate(d); } catch { toast('파일을 읽지 못했어요'); } };
 $('buyFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) buyAddFile(f); };
+$('closetQ').oninput = () => renderCloset(); $('closetQ').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('closetSort').onchange = e => { ls.set('closetSort', e.target.value); renderCloset(); };
 $('anchorBtn').onclick = () => { const id = draft.id; closeSheet(); startAnchor(id); };
 $('catSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.filter = b.dataset.cat; renderCloset(); };
@@ -8561,13 +8579,13 @@ $('inspoGrid').onclick = async e => { const pk = state.inspoEdit && e.target.clo
   if (pk) { const S = state.inspoSel, id = pk.dataset.pick; S.has(id) ? S.delete(id) : S.add(id); pk.classList.toggle('sel', S.has(id)); $('insBarTxt').textContent = S.size ? S.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !S.size; $('insSelAll').textContent = S.size === state.inspoIds.length ? '다 빼기' : '다 고르기'; return; }
   if (state.inspoEdit) return;
   const b = e.target.closest('button');
-  if (b?.id === 'inspoEdit') { state.inspoEdit = true; state.inspoSel = new Set(); renderInspo(); return; }
-  if (!b) { const im = e.target.closest('.ins img'); const id = im?.parentElement.querySelector('button[data-id]')?.dataset.id; if (id) openInspoPhoto(id); return; }   // v2.43
+  if (!b) { const im = e.target.closest('.ins img'); const id = im?.parentElement.querySelector('button[data-like]')?.dataset.like; if (id) openInspoPhoto(id); return; }   // v2.43
   if (b.id === 'inspoMore') { state.inspoAll = !state.inspoAll; renderInspo(); return; }   // v2.50 고침: 2.43에서 이 줄이 주석 뒤로 들어가 '모두 보기'가 안 눌렸음
-  if (!b.dataset.like && !b.dataset.id) return;
+  if (!b.dataset.like) return;
   if (b.dataset.like) { const r = (await dbAll('inspo')).find(x => x.id === b.dataset.like); if (r) { r.liked = !r.liked; cgMark(r.id, r.liked ? 1 : 0); await dbPut('inspo', r); await loadLiked();
       toast(!r.liked ? '탐나요 표시를 뺐어요' : r.note ? '탐나요 표시했어요. 다음 추천부터 이 사진이랑 닮은 코디를 더 자주 골라요' : '탐나요 표시했어요. 이 사진은 설명이 없어서 밤 백업 때 Claude가 설명을 달면 추천에 들어가요'); } renderInspo(); return; }
-  await dbDel('inspo', b.dataset.id); renderInspo(); };
+};   // v3.19 지우기는 사진 정리에서만 (묻고 지움)
+$('inspoEdit').onclick = () => { state.inspoEdit = true; state.inspoSel = new Set(); renderInspo(); };
 $('insDone').onclick = () => { state.inspoEdit = false; state.inspoSel = new Set(); renderInspo(); };
 $('insSelAll').onclick = () => { const S = state.inspoSel; if (S.size === state.inspoIds.length) S.clear(); else state.inspoIds.forEach(id => S.add(id)); renderInspo(); };
 /* v2.73 추구미 사진 지우기 공통 (설정 지우기, 업데이트 파일 inspoDel, 태그 확인 '추구미 아님'이 같은 처리)
@@ -8630,7 +8648,9 @@ $('tripSheet').onclick = e => { if (e.target.id === 'tripSheet') closeTrip(); };
 $('tripFind').onclick = findPlace;
 $('tripQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } };
 $('tripRun').onclick = async () => { await runTrip(); if (ls.get('trip', null)) $('tripForm').style.display = 'none'; };
-$('savedList').onclick = e => { const b = e.target.closest('.sv'); if (!b) return; openBuilder(state.outfits.find(o => o.id === b.dataset.id)); };
+function logTab(k) { state.logTab = k; $('logSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.l === k)); document.querySelectorAll('#p-log [data-lt]').forEach(c => { c.hidden = c.dataset.lt !== k; }); }
+$('logSeg').onclick = e => { const b = e.target.closest('button'); if (b) { logTab(b.dataset.l); scrollTo(0, 0); } }; logTab('saved');
+$('savedList').onclick = e => { const f = e.target.closest('#savedSeg button'); if (f) { state.savedFit = !!f.dataset.f; renderSaved(); return; } const b = e.target.closest('.sv'); if (!b) return; openBuilder(state.outfits.find(o => o.id === b.dataset.id)); };
 $('obPreview').onclick = e => { const wo = e.target.closest('[data-wo]'); if (ob && wo) { const v = wornOpt(obCombo(ob), wo.dataset.wo); if (v.u) { ob.u = v.u.id; delete v.u; } Object.assign(ob, v); if (ob.u) drawObRows(); obDraw(); return; } if (ob && e.target.closest('.wvb')) { wornFlip(); obDraw(); renderSaved(); } };
 $('obClose').onclick = closeBuilder;
 $('obSheet').onclick = e => { if (e.target.id === 'obSheet') closeBuilder(); };
