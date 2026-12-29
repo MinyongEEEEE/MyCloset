@@ -397,7 +397,7 @@ input[type=text],textarea,select{width:100%;min-height:46px;border-radius:12px;b
 /* ===== v3.0 화면 정리 ===== */
 [hidden]{display:none!important}
 .head{align-items:center}
-.hd-r{display:flex;align-items:center;gap:6px}
+.hd-r{display:flex;align-items:center;gap:6px}.gear.book{margin-right:-10px}
 .gear{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--ink);flex:none;margin-right:-8px}.gear svg{width:24px;height:24px}
 .daysw{background:var(--soft);border-radius:12px;padding:3px;gap:0}.daysw button{border:0;background:none;border-radius:9px;min-height:36px;padding:0 13px;color:var(--sub);font-weight:600}.daysw button.on{background:var(--card);color:var(--ink)}
 #updBanner:empty,#fbBanner:empty,#backupBanner:empty{display:none}
@@ -446,7 +446,7 @@ button:active,summary:active{opacity:.55}
 
 <!-- ===================== 1. 오늘의 코디 ===================== -->
 <section class="page on" id="p-today"><div class="wrap stack">
-  <div class="head"><h1>오늘 뭐 입지</h1><div class="hd-r"><div class="seg daysw" id="daySeg"><button data-day="0" class="on">오늘</button><button data-day="1">내일</button></div><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div><span id="place" hidden></span>
+  <div class="head"><h1>오늘 뭐 입지</h1><div class="hd-r"><div class="seg daysw" id="daySeg"><button data-day="0" class="on">오늘</button><button data-day="1">내일</button></div><button class="gear book" data-go="p-log" aria-label="코디북"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6.5C10.4 5.2 7.8 4.5 3 4.5v14c4.8 0 7.4.7 9 2 1.6-1.3 4.2-2 9-2v-14c-4.8 0-7.4.7-9 2zM12 6.5v14"/></svg></button><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></div><span id="place" hidden></span>
 
 
   <div id="wxCard"><div class="muted">날씨를 불러오는 중…</div></div>
@@ -463,7 +463,6 @@ button:active,summary:active{opacity:.55}
 <section class="page" id="p-closet"><div class="wrap stack">
   <div class="head"><h1>옷장 <span class="muted small" id="count"></span></h1><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
   <div class="row"><button class="btn pri" id="addOpen">+ 옷 추가</button><button class="btn dark" id="multiBtn">옷 골라서 코디하기</button></div>
-  <div class="row shop"><button class="btn" id="buyBtn">살까 말까</button><button class="btn" id="wishBtn">사면 좋을 옷</button></div>
   <div class="card stack" id="multiBar" hidden style="position:sticky;top:8px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.12)"><div class="small" id="multiText"></div><div class="row"><button class="btn" id="multiCancel">취소</button><button class="btn dark" id="multiRun" style="flex:1.8">이걸로 코디하기</button></div></div>
   <div class="card stack" id="shotBar" hidden><div class="small" id="shotText"></div><div class="row"><button class="btn" id="shotAll">전체 선택</button><button class="btn" id="shotCancel">취소</button><button class="btn dark" id="shotRun" style="flex:1.5">만들기</button></div></div>
   <input type="file" id="bulkFile" accept="image/*" multiple hidden>
@@ -478,7 +477,7 @@ button:active,summary:active{opacity:.55}
 
 <!-- ===================== 3. 기록 ===================== -->
 <section class="page" id="p-log"><div class="wrap stack">
-  <div class="head"><h1>코디북</h1><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div class="head"><h1>코디북</h1><button class="btn" id="logBack" style="min-height:40px">닫기</button></div>
   <div class="card stack">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>저장한 코디</h3><button class="head-btn" id="obNew">+ 직접 만들기</button></div>
     <div id="savedList"></div>
@@ -498,13 +497,21 @@ button:active,summary:active{opacity:.55}
 </div></section>
 
 <!-- ===================== 4. 설정 ===================== -->
+<!-- ===================== 살 옷 (v3.18) ===================== -->
+<section class="page" id="p-shop"><div class="wrap stack">
+  <div class="head"><h1>살 옷</h1><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <button class="btn" id="buyBtn">살까 말까? 사려는 옷 사진으로 맞춰 보기</button>
+  <div class="stack" id="shopBody"></div>
+</div></section>
+
 <!-- ===================== 4. 추구미 ===================== -->
 <section class="page" id="p-inspo"><div class="wrap stack">
   <div class="head"><h1>내 취향</h1><button class="gear" data-go="p-set" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div class="card stack" id="cgTypes" hidden></div>
   <div class="card stack" id="cgCard"></div>
   <div class="card stack" id="tasteCard" hidden></div>
-  <div class="card stack">
-    <h3>추구미 보드</h3>
+  <div class="card stack fold open" id="boardCard">
+    <h3 id="boardH" role="button" tabindex="0"><span>추구미 보드 <span class="small muted" id="boardN" style="font-weight:400"></span></span></h3>
     <div class="small muted">마음에 드는 코디 캡처를 넣어 주세요. ♥는 탐나는 사진이라 더 크게 반영해요</div>
     <div id="insBar" hidden><span id="insBarTxt">지울 사진을 눌러 고르세요</span><button class="mini-btn" id="insSelAll">다 고르기</button><button class="mini-btn" id="insDel" style="background:#a33a2c;color:#fff;border-color:#a33a2c">지우기</button><button class="mini-btn" id="insDone">끝</button></div>
     <div class="ins-grid" id="inspoGrid"></div>
@@ -611,7 +618,7 @@ button:active,summary:active{opacity:.55}
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.17</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 3.18</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -774,7 +781,8 @@ button:active,summary:active{opacity:.55}
 <nav class="tabs"><div class="in">
   <button class="tab on" data-page="p-today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>오늘</button>
   <button class="tab" data-page="p-closet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6a2 2 0 1 1 2 2c-1 0-2 .8-2 2l9 6H3l9-6"/></svg>옷장</button>
-  <button class="tab" data-page="p-log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>코디북</button>
+  <button class="tab" data-page="p-log" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>코디북</button>
+  <button class="tab" data-page="p-shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 8h14l1 13H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg>살 옷</button>
   <button class="tab" data-page="p-inspo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.8 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>내 취향</button>
   <button class="tab" data-page="p-set" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>설정</button>
 </div></nav>
@@ -3169,10 +3177,12 @@ function cgCard(D) {
   const news = [...(df ? [[[...new Set([...df.firm, ...df.neu.filter(id => f.some(h => h.id === id))])], '확실해짐'], [df.neu.filter(id => !f.some(h => h.id === id)), '새 추측'], [df.weak, '약해짐'], [df.gone, '사라짐']].filter(x => x[0].length).map(([l, t]) => t + ': ' + l.slice(0, 2).map(cgNm).join(', ')) : []), ...(T.up.length ? ['요즘 더 끌리는 것: ' + T.up.slice(0, 2).map(CG2.hname).join(', ')] : []), ...(T.down.length ? ['요즘 식은 것: ' + T.down.slice(0, 2).map(CG2.hname).join(', ')] : [])];
   return '<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">내 추구미 <span class="small muted" style="font-weight:400">♥ ' + D.hearts + '장</span></h3><button class="mini-btn" id="cgUse" style="flex:none">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div>' +
     '<p class="cg-h">' + (f.length ? '거의 확실한 취향 ' + f.length + '개' + (g.length ? ', 확인 중인 추측 ' + g.length + '개' : '') : g.length ? '아직 확실한 건 없고, 추측 ' + g.length + '개를 확인하고 있어요</p><p class="small muted" style="margin:0">추측은 아직 우연일 수도 있어요. 안 맞으면 저절로 사라져요' : '아직 뚜렷한 게 안 보여요. ♥를 더 눌러 주세요') + '</p>' +
-    (news.length ? '<div>' + news.map(t => '<p class="small" style="margin:0 0 4px">' + esc(t) + '</p>').join('') + '</div>' : '') + cgLedger(D, top) + cgAskBox(D) +
-    '<div class="cg-sec" style="margin-top:10px">갈래</div>' + (D.types.length ? '<div class="cg-ty">' + D.types.map(t => '<div class="cg-row" data-ty="' + t.k + '"><button class="cg-ph" data-look="' + esc(t.rep.r.id) + '"><img src="' + TH(t.rep.r.photo) + '" alt="대표 사진"></button><div class="cg-me" data-me="' + t.k + '"></div><div class="cg-tx"><b>' + esc(t.name) + '</b><span class="small muted">♥ ' + t.n + '장이 모였어요</span><span class="small" data-say="' + t.k + '"></span></div></div>').slice(0, state.cgMore ? 9 : 3).join('') + '</div>' : '') +
-    '<div class="small muted">' + (D.types.length ? (D.M.G.loose.length ? '나머지 ♥ ' + D.M.G.loose.length + '장은 아직 서로 안 묶여요. 비슷한 사진이 3장 모이면 새 갈래가 생겨요' : '') : '서로 닮은 ♥가 3장 모이면 갈래가 생겨요') + '</div>' +
-    cgBtns() + '<button class="mini-btn" id="cgMore" aria-expanded="' + !!state.cgMore + '">' + (state.cgMore ? '자세히 접기' : '자세히 보기') + '</button>' + (state.cgMore ? cgDetail(D, wk) : '');
+    (news.length ? '<div>' + news.map(t => '<p class="small" style="margin:0 0 4px">' + esc(t) + '</p>').join('') + '</div>' : '') + cgLedger(D, top) +
+    cgBtns() + '<button class="mini-btn" id="cgMore" aria-expanded="' + !!state.cgMore + '">' + (state.cgMore ? '자세히 접기' : '자세히 보기') + '</button>' + (state.cgMore ? cgAskBox(D) + cgDetail(D, wk) : '');
+}
+function cgTypes(D) {   // v3.18 갈래를 맨 위 카드로
+  return '<h3>갈래</h3>' + (D.types.length ? '<div class="cg-ty">' + D.types.map(t => '<div class="cg-row" data-ty="' + t.k + '"><button class="cg-ph" data-look="' + esc(t.rep.r.id) + '"><img src="' + TH(t.rep.r.photo) + '" alt="대표 사진"></button><div class="cg-me" data-me="' + t.k + '"></div><div class="cg-tx"><b>' + esc(t.name) + '</b><span class="small muted">♥ ' + t.n + '장이 모였어요</span><span class="small" data-say="' + t.k + '"></span></div></div>').slice(0, state.cgTyAll ? 9 : 3).join('') + '</div>' : '') +
+    '<div class="small muted">' + (D.types.length ? (D.M.G.loose.length ? '나머지 ♥ ' + D.M.G.loose.length + '장은 아직 서로 안 묶여요. 비슷한 사진이 3장 모이면 새 갈래가 생겨요' : '') : '서로 닮은 ♥가 3장 모이면 갈래가 생겨요') + '</div>' + (D.types.length > 3 ? '<button class="mini-btn" id="cgTyMore">' + (state.cgTyAll ? '접기' : '갈래 ' + Math.min(9, D.types.length) + '개 모두 보기') + '</button>' : '');
 }
 function cgDetail(D, wk) {
   const neg = D.M.HY.neg.slice(0, 3), w = CG2.EX.map((e, i) => [e[1], D.M.w[i]]).sort((a, b) => b[1] - a[1]), mx = w[0][1];
@@ -3182,10 +3192,10 @@ function cgDetail(D, wk) {
 }
 let cgSeq = 0;
 async function renderCg() {
-  const el = $('cgCard'); if (!el) return; const seq = ++cgSeq; let D; try { D = cgData(true); el.innerHTML = cgCard(D); } catch (e) { console.warn('cg', e); el.hidden = true; return; }
+  const el = $('cgCard'), et = $('cgTypes'); if (!el) return; const seq = ++cgSeq; let D; try { D = cgData(true); el.innerHTML = cgCard(D); et.hidden = !!D.none; et.innerHTML = D.none ? '' : cgTypes(D); } catch (e) { console.warn('cg', e); el.hidden = true; return; }
   $('cgIn').onclick = () => $('updFile').click(); if ($('cgUse')) $('cgUse').onclick = () => { state.useInspo = !state.useInspo; ls.set('useInspo', state.useInspo); recompute(); }; if ($('cgMore')) $('cgMore').onclick = () => { state.cgMore = !state.cgMore; renderCg(); };
-  el.querySelectorAll('[data-look]').forEach(b => b.onclick = () => openLiked(b.dataset.look)); el.querySelectorAll('[data-cgq]').forEach(b => b.onclick = () => cgAnswer(D, b.dataset.cgq)); if (D.none) return;
-  for (const r of el.querySelectorAll('.cg-row')) { await new Promise(z => setTimeout(z, 30)); if (seq !== cgSeq || !r.isConnected) return; const t = D.types.find(x => x.k === r.dataset.ty); let m = null; try { m = cgMine(t); } catch (e) { console.warn('cgMine', e); } const say = r.querySelector('[data-say]'), me = r.querySelector('.cg-me');
+  [el, et].forEach(q => q.querySelectorAll('[data-look]').forEach(b => b.onclick = () => openLiked(b.dataset.look))); if ($('cgTyMore')) $('cgTyMore').onclick = () => { state.cgTyAll = !state.cgTyAll; renderCg(); }; el.querySelectorAll('[data-cgq]').forEach(b => b.onclick = () => cgAnswer(D, b.dataset.cgq)); if (D.none) return;
+  for (const r of et.querySelectorAll('.cg-row')) { await new Promise(z => setTimeout(z, 30)); if (seq !== cgSeq || !r.isConnected) return; const t = D.types.find(x => x.k === r.dataset.ty); let m = null; try { m = cgMine(t); } catch (e) { console.warn('cgMine', e); } const say = r.querySelector('[data-say]'), me = r.querySelector('.cg-me');
     if (m?.c) { me.innerHTML = boardView(m.c, false, 'cell'); wornMinis(me); me.onclick = () => cgBig(t, 0); } const pt = m?.miss?.[0]?.q;
     say.textContent = !m ? '' : pt ? josa(pt.txt, '이', '가') + ' 있으면 더 가까워요' : !m.c ? '맞는 옷이 아직 없어요' : cgSim(cgCombo(m.c), t.rep) >= .72 || t.rep.r.parts.every(p => ['tie', 'leather', 'sneaker'].includes(p.kind) || [m.c.o, m.c.t, m.c.in, m.c.b, m.c.s].some(i => i && lkFit(p, i, true))) ? '내 옷으로 비슷하게 입을 수 있어요' : '내 옷 중엔 이게 가장 가까워요'; }
 }
@@ -3475,7 +3485,7 @@ async function readNew(ids) {
   READING = true; let ok = 0, err = '';
   for (const [k, id] of ids.entries()) { setInspoStatus('새 사진을 읽고 있어요 ' + (k + 1) + ' / ' + ids.length); try { await readPhoto(id); ok++; } catch (e) { err = e.message; if (e.fatal) break; } }
   READING = false; await loadLiked(); await renderInspo();
-  setInspoStatus(ok ? '새 사진 ' + ok + '장을 읽고 사야 할 아이템을 다시 정리했어요' + (ok < ids.length ? '. ' + (ids.length - ok) + '장은 못 읽었어요' : '') : err || '읽을 사진이 없어요', !ok);
+  setInspoStatus(ok ? '새 사진 ' + ok + '장을 읽고 살 옷 탭을 다시 정리했어요' + (ok < ids.length ? '. ' + (ids.length - ok) + '장은 못 읽었어요' : '') : err || '읽을 사진이 없어요', !ok);
 }
 /* 읽은 옷 고치기 (사진을 누르면) */
 function garEditHtml(r) {
@@ -7462,7 +7472,7 @@ async function recBig(x, i) {   // v3.15 제안 코디 크게 보기 (사용자 
   $('buyBody').querySelectorAll('[data-k]').forEach(b => b.onclick = () => recBig(x, +b.dataset.k)); if (!REC_CUT.has(x.v.id)) x.v.cut = x.v.photo = await recCut(x.v); miniDraw(bd);
 }
 function recBind() {
-  const box = $('recCard'); if (!box) return; const save = f => { const st = recState(); f(st); ls.set('rec', st); }, again = async () => { const l = box.querySelector('.recs')?.scrollLeft || 0; await renderInspo(); const q = $('recCard')?.querySelector('.recs'); if (q) q.scrollLeft = l; };
+  const box = $('recCard'); if (!box) return; const save = f => { const st = recState(); f(st); ls.set('rec', st); }, again = async () => { const l = box.querySelector('.recs')?.scrollLeft || 0; await renderShop(); const q = $('recCard')?.querySelector('.recs'); if (q) q.scrollLeft = l; };
   $('recMore').onclick = () => { save(st => { st.picks = (st.picks || []).filter(p => st.ans?.[p.id]?.a === 'want'); }); recNo = ''; again(); };
   box.querySelector('.recs').onclick = e => { const b = e.target.closest('button'), el = e.target.closest('.rec'), bd = e.target.closest('.board'); if (el && bd) return recBig(REC_NOW[+el.dataset.i], [...bd.parentNode.children].indexOf(bd)); if (!b || !el) return; const x = REC_NOW[+el.dataset.i], put = (a, why) => save(st => { st.ans = { ...(st.ans || {}), [x.id]: { a, ...(why ? { why } : {}), at: Date.now(), name: x.v.memo, cat: x.v.cat, sub: x.v.sub, color: x.v.color } }; if (a === 'no') st.picks = (st.picks || []).filter(p => p.id !== x.id); });
     if (b.dataset.a === 'find') return recFind(x.v.memo);
@@ -7559,10 +7569,37 @@ function openBuy(pr, k) {
 function setInspoStatus(t, err) { const el = $('inspoStatus'); el.textContent = t; el.classList.toggle('err', !!err); }
 
 const FOLD_OPEN = new Set();   // v2.51 추구미 탭 접힌 카드
+/* v3.18 살 옷 탭: 이번 주 제안과 사야 할 아이템 (내 취향 탭에서 옮김) */
+async function renderShop() {
+  const box = $('shopBody'), pr = inspoProfile();
+  if (!pr) { box.innerHTML = '<div class="card stack"><h3>사면 좋을 옷</h3><div class="small muted">내 옷장을 보고 빈 곳을 채울 옷을 찾아요. 내 취향 탭에서 추구미 사진을 분석하면 더 잘 맞춰요</div><button class="btn" id="wishBtn">찾아보기</button></div>'; $('wishBtn').onclick = openWish; return; }
+  const imgs = dbConn ? await dbAll('inspo') : []; imgs.sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0) || a.at - b.at);
+  box.innerHTML = recHtml(imgs) +
+    '<div class="card stack" id="buyCard"><h3 id="buySec">사야 할 아이템</h3><div>' +
+    '<div class="small muted" style="margin:0 0 8px">저장한 사진에 자주 나오는데 내 옷장에 없는 옷이에요</div>' + buyGridHtml(pr, imgs) +
+      '<div class="small muted" style="margin-top:6px">누르면 사진과 가장 비슷한 내 옷을 비교해 볼 수 있어요</div>' +
+      '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
+      '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
+      '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
+      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div></div></div>';
+    recBind();
+    const bg = box.querySelector('.buyg'); if (bg) bg.onclick = e => buyClick(pr, e);
+    if ($('gapMore')) $('gapMore').onclick = () => { state.gapAll = !state.gapAll; renderShop(); };
+    if ($('gapOff')) $('gapOff').onclick = () => { state.gapOff = !state.gapOff; renderShop(); };
+    box.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { gapSet(b.dataset.back, ''); renderShop(); });
+    if ($('shopAsk')) {
+      $('shopAsk').onclick = () => { const box = $('shopBox'); box.hidden = !box.hidden; if (!box.hidden) $('shopText').value = shopAskText(pr); };
+      if ($('shopShare')) $('shopShare').onclick = () => navigator.share({ text: $('shopText').value }).catch(() => {});
+      $('shopCopy').onclick = () => { const ta = $('shopText'), v = ta.value;
+        const done = () => toast('복사했어요. 피클에 붙여 넣어 주세요');
+        (navigator.clipboard?.writeText ? navigator.clipboard.writeText(v) : Promise.reject()).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); done(); } catch { toast('길게 눌러 직접 복사해 주세요'); } }); };
+    }
+}
 async function renderInspo() {
+  lazy('p-shop', 'shop', renderShop);
   const tasteM = ls.get('claudeTaste', null);   // v2.27 Claude가 평가를 모아 정리한 취향 메모
   $('tasteCard').hidden = !tasteM;
-  if (tasteM) { $('tasteCard').classList.add('fold'); $('tasteCard').classList.toggle('open', FOLD_OPEN.has('taste')); $('tasteCard').innerHTML = '<h3>Claude 취향 메모</h3><div><div class="small muted">' + esc(new Date(tasteM.at).toLocaleDateString('ko-KR')) + ' 정리</div>' + (tasteM.text ? '<p style="margin:6px 0 0">' + esc(tasteM.text) + '</p>' : '') + (tasteM.bullets.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + tasteM.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>' : '') + '</div>'; const h = $('tasteCard').querySelector('h3'); h.setAttribute('role', 'button'); h.onclick = () => $('tasteCard').classList.toggle('open') ? FOLD_OPEN.add('taste') : FOLD_OPEN.delete('taste'); }
+  if (tasteM) { $('tasteCard').classList.add('fold'); $('tasteCard').classList.toggle('open', FOLD_OPEN.has('taste')); $('tasteCard').innerHTML = '<h3>클로드 한마디</h3><div><div class="small muted">' + esc(new Date(tasteM.at).toLocaleDateString('ko-KR')) + ' 정리</div>' + (tasteM.text ? '<p style="margin:6px 0 0">' + esc(tasteM.text) + '</p>' : '') + (tasteM.bullets.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + tasteM.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>' : '') + '</div>'; const h = $('tasteCard').querySelector('h3'); h.setAttribute('role', 'button'); h.onclick = () => $('tasteCard').classList.toggle('open') ? FOLD_OPEN.add('taste') : FOLD_OPEN.delete('taste'); }
   $('mainMood').innerHTML = [...Object.keys(MOOD_GROUPS), '섞어서'].map(k => '<button data-v="' + k + '" class="' + (mainMood() === k ? 'on' : '') + '">' + k + '</button>').join('');
   $('mainMood').onclick = e => { const b = e.target.closest('button'); if (!b) return; ls.set('mainMood', b.dataset.v); renderInspo(); recompute(true); };
   // 선호 핏
@@ -7573,6 +7610,7 @@ async function renderInspo() {
   const imgs = dbConn ? await dbAll('inspo') : [];
   // v2.24 캡처가 100장 넘게 쌓일 수 있어서 기본은 12장만, 버튼으로 모두 보기
   const allI = imgs.sort((a, b) => (b.liked ? 1 : 0) - (a.liked ? 1 : 0) || a.at - b.at), ED = !!state.inspoEdit, showI = state.inspoAll || ED ? allI : allI.slice(0, 12);
+  $('boardN').textContent = allI.length ? allI.length + '장' : ''; { const bc = $('boardCard'), h = $('boardH'); bc.classList.toggle('open', !ls.get('boardFold', false)); h.setAttribute('aria-expanded', bc.classList.contains('open')); h.onclick = () => { const o = bc.classList.toggle('open'); ls.set('boardFold', !o); h.setAttribute('aria-expanded', o); }; }   // v3.18 접은 상태를 기억
   state.inspoIds = allI.map(i => i.id); const SEL = state.inspoSel || (state.inspoSel = new Set());   // v2.50 정리 모드 (사용자: "너무 많아서 정리하고픈데", 고른 것: 여러 장 골라 한 번에, 완전히 삭제)
   $('inspoGrid').classList.toggle('edit', ED); $('insBar').hidden = !ED; if (ED) { $('insBarTxt').textContent = SEL.size ? SEL.size + '장 골랐어요' : '지울 사진을 눌러 고르세요'; $('insDel').disabled = !SEL.size; $('insSelAll').textContent = SEL.size === allI.length ? '다 빼기' : '다 고르기'; }
   $('inspoGrid').innerHTML = allI.length ? showI.map(i => ED ? '<div class="ins' + (SEL.has(i.id) ? ' sel' : '') + '" data-pick="' + esc(i.id) + '"><img src="' + TH(i.photo) + '" alt="" loading="lazy"></div>' : '<div class="ins"><img src="' + TH(i.photo) + '" alt="" loading="lazy" title="' + esc(i.note || '') + '"><button data-id="' + esc(i.id) + '" aria-label="지우기">×</button><button class="lk' + (i.liked ? ' on' : '') + '" data-like="' + esc(i.id) + '" aria-label="탐나요">♥</button></div>').join('') +
@@ -7580,7 +7618,7 @@ async function renderInspo() {
       (!ED && allI.length > 1 ? '<button class="btn" id="inspoEdit" style="grid-column:1/-1">여러 장 골라 정리하기</button>' : '')
     : '<div class="small muted" style="grid-column:1/-1">아직 캡처가 없어요</div>';
   { const un = imgs.filter(i => !i.dup && !i.note && !i.gar);   // v3.4 새 사진 자동으로 읽기
-    $('readBar').innerHTML = '<div class="chips"><button id="readTg" class="' + (autoRead() ? 'on' : '') + '">새 사진 자동으로 읽기 ' + (autoRead() ? '켜짐' : '꺼짐') + '</button>' + (un.length && aiKey() ? '<button id="readUn">안 읽은 사진 ' + un.length + '장 읽기</button>' : '') + '</div><div class="small muted" style="margin-top:4px">사진을 넣으면 Claude가 옷을 읽어 사야 할 아이템을 고쳐요. 사진은 Anthropic으로 보내지고 한 장에 몇 원 들어요</div>';
+    $('readBar').innerHTML = '<div class="chips"><button id="readTg" class="' + (autoRead() ? 'on' : '') + '">새 사진 자동으로 읽기 ' + (autoRead() ? '켜짐' : '꺼짐') + '</button>' + (un.length && aiKey() ? '<button id="readUn">안 읽은 사진 ' + un.length + '장 읽기</button>' : '') + '</div><div class="small muted" style="margin-top:4px">사진을 넣으면 Claude가 옷을 읽어 살 옷 탭을 고쳐요. 사진은 Anthropic으로 보내지고 한 장에 몇 원 들어요</div>';
     $('readTg').onclick = () => { ls.set('autoRead', !autoRead()); renderInspo(); }; if ($('readUn')) $('readUn').onclick = () => readNew(un.map(i => i.id)); }
   renderCg();
   $('inspoRun').textContent = inspoProfile() ? '다시 분석하기' : 'AI로 분석하기';
@@ -7589,14 +7627,6 @@ async function renderInspo() {
   $('inspoResult').innerHTML = !pr ? '' :
     (!cgData().none ? '' : '<div class="card stack"><div class="row" style="align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="small muted">내 추구미 · 캡처 ' + esc(pr.n) + '장</div><h3 style="margin:2px 0 0">' + esc(pr.name) + '</h3></div><button class="btn ' + (state.useInspo ? 'dark' : '') + '" id="inspoUse" style="flex:none">' + (state.useInspo ? '추천에 반영 중' : '추천에 반영하기') + '</button></div></div>') +
     // v2.51 추구미 탭은 넣고 설정하는 곳 (사용자: "앱 안에서는 추구미를 분석을 하는거지 막 주루루루 쓸 필요는 없는 것 같아"). 긴 분석과 사야 할 옷은 접어 둠
-    recHtml(imgs) +
-    '<div class="card fold' + (FOLD_OPEN.has('insBuy') ? ' open' : '') + '" id="buyCard" data-fold="insBuy"><h3 id="buySec">사야 할 아이템</h3><div>' +
-    '<div class="small muted" style="margin:0 0 8px">저장한 사진에 자주 나오는데 내 옷장에 없는 옷이에요</div>' + buyGridHtml(pr, imgs) +
-      '<div class="small muted" style="margin-top:6px">누르면 사진과 가장 비슷한 내 옷을 비교해 볼 수 있어요</div>' +
-      '<button class="btn" id="shopAsk" style="width:100%;margin-top:8px">전체 목록 한 번에 피클로</button>' +
-      '<div id="shopBox" hidden style="margin-top:8px"><textarea id="shopText" readonly rows="9" style="width:100%;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;resize:vertical"></textarea>' +
-      '<div class="row" style="margin-top:6px">' + (navigator.share ? '<button class="btn" id="shopShare">공유</button>' : '') + '<button class="btn pri" id="shopCopy">복사</button></div>' +
-      '<div class="small muted" style="margin-top:6px">공유 목록에 피클이 없으면 복사해서 피클 채팅에 붙여 넣어 주세요. 결제는 하지 말고 링크만 달라고 적어 뒀어요.</div></div></div></div>' +
     '<div class="card fold prof' + (FOLD_OPEN.has('insMore') ? ' open' : '') + '" data-fold="insMore"><h3>분석 자세히 보기</h3><div><div class="small muted">' + esc(pr.at) + ' 분석</div><h2>' + esc(pr.name) + '</h2>' +
     '<p style="margin:6px 0 0">' + esc(pr.summary) + '</p>' + (/\d/.test(pr.summary || '') ? '<div class="small muted">요약 속 숫자는 분석할 때 AI가 쓴 거예요. 정확한 숫자는 아래 "직접 보고 읽은 것"에서 매번 새로 세요</div>' : '') +   // v2.56
     (pr.keywords.length ? '<div class="tips">' + pr.keywords.map(k => '<span class="tag">' + esc(k) + '</span>').join('') + '</div>' : '') +
@@ -7623,18 +7653,6 @@ async function renderInspo() {
     '<div class="row" style="margin-top:14px"><button class="btn danger" id="inspoClear">분석 지우기</button></div></div></div>';
   $('inspoResult').querySelectorAll('.card.fold').forEach(card => { const h = card.querySelector(':scope > h3'); h.setAttribute('role', 'button'); h.onclick = () => { const k = card.dataset.fold; card.classList.toggle('open') ? FOLD_OPEN.add(k) : FOLD_OPEN.delete(k); }; });
   if (pr) {
-    recBind();
-    const bg = $('inspoResult').querySelector('.buyg'); if (bg) bg.onclick = e => buyClick(pr, e);
-    if ($('gapMore')) $('gapMore').onclick = () => { state.gapAll = !state.gapAll; renderInspo(); };
-    if ($('gapOff')) $('gapOff').onclick = () => { state.gapOff = !state.gapOff; renderInspo(); };
-    $('inspoResult').querySelectorAll('[data-back]').forEach(b => b.onclick = () => { gapSet(b.dataset.back, ''); renderInspo(); });
-    if ($('shopAsk')) {
-      $('shopAsk').onclick = () => { const box = $('shopBox'); box.hidden = !box.hidden; if (!box.hidden) $('shopText').value = shopAskText(pr); };
-      if ($('shopShare')) $('shopShare').onclick = () => navigator.share({ text: $('shopText').value }).catch(() => {});
-      $('shopCopy').onclick = () => { const ta = $('shopText'), v = ta.value;
-        const done = () => toast('복사했어요. 피클에 붙여 넣어 주세요');
-        (navigator.clipboard?.writeText ? navigator.clipboard.writeText(v) : Promise.reject()).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); done(); } catch { toast('길게 눌러 직접 복사해 주세요'); } }); };
-    }
     if ($('inspoUse')) $('inspoUse').onclick = () => { state.useInspo = !state.useInspo; ls.set('useInspo', state.useInspo); recompute(); };
     $('inspoClear').onclick = () => { if (!confirm('추구미 분석 결과를 지울까요? (캡처는 남아요)')) return; ls.set('inspo', null); recompute(true); };
   }
@@ -8260,7 +8278,7 @@ const DIRTY = new Map();   // v3.1 속도: 안 보이는 탭은 표시만 해 �
 const lazy = (page, name, fn) => { if ($(page).classList.contains('on')) { DIRTY.delete(name); fn(); } else DIRTY.set(name, [page, fn]); };
 const flush = page => { for (const [k, [p, fn]] of [...DIRTY]) if (p === page) { DIRTY.delete(k); fn(); } };
 function renderAll() { applySitMode(); renderBackupBanner(); renderFbBanner(); renderWeather(); renderInspoToggle(); renderOutfit();
-  lazy('p-closet', 'closet', renderCloset); lazy('p-log', 'report', renderReport); lazy('p-log', 'saved', renderSaved); lazy('p-log', 'trip', renderTripSummary); lazy('p-log', 'logs', renderLogs); lazy('p-inspo', 'inspo', renderInspo); lazy('p-set', 'tc', renderTcCard); lazy('p-set', 'learn', renderLearn); }
+  lazy('p-closet', 'closet', renderCloset); lazy('p-log', 'report', renderReport); lazy('p-log', 'saved', renderSaved); lazy('p-log', 'trip', renderTripSummary); lazy('p-log', 'logs', renderLogs); lazy('p-inspo', 'inspo', renderInspo); lazy('p-shop', 'shop', renderShop); lazy('p-set', 'tc', renderTcCard); lazy('p-set', 'learn', renderLearn); }
 
 async function refresh(force) {
   try { await loadWeather(force); } catch (e) { state.wx = null; }
@@ -8272,13 +8290,13 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === b.dataset.page));
   window.scrollTo(0, 0); flush(b.dataset.page);
-  if (b.dataset.page !== 'p-set') state.lastTab = b.dataset.page;
+  if (b.dataset.page !== 'p-set' && b.dataset.page !== 'p-log') state.lastTab = b.dataset.page;
   if (b.dataset.page === 'p-today') markLookShown();   // v2.58
 });
 // v3.0 설정은 오른쪽 위 톱니에서 열고, 닫으면 보던 탭으로
 const goTab = p => document.querySelector('.tab[data-page="' + p + '"]').click();
-document.querySelectorAll('.gear').forEach(g => g.onclick = () => goTab('p-set'));
-$('setBack').onclick = () => goTab(state.lastTab || 'p-today');
+document.querySelectorAll('.gear').forEach(g => g.onclick = () => goTab(g.dataset.go || 'p-set'));
+$('setBack').onclick = $('logBack').onclick = () => goTab(state.lastTab || 'p-today');
 // 오늘/내일
 $('daySeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.day = +b.dataset.day; state.showAlt = false; $('daySeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); busyThen(() => recompute()); };
 // v3.1 눌린 표시를 먼저 그린 다음 계산
@@ -8286,12 +8304,6 @@ function busyThen(fn) { const o = $('outfitCard'); o.classList.add('busy'); requ
 document.addEventListener('touchstart', () => {}, { passive: true });   // 아이폰에서 :active가 바로 보이게
 // 옷장
 $('buyBtn').onclick = () => { openSheet(null); state.trial = true; $('sheetTitle').textContent = '살까 말까 · 사려는 옷'; $('saveBtn').textContent = '매칭해 보기'; $('delBtn').style.display = 'none'; };
-$('wishBtn').onclick = async () => {   // v2.41 한 목록은 추구미 탭에
-  if (!inspoProfile()) { openWish(); return; }
-  document.querySelector('.tab[data-page="p-inspo"]').click(); await renderInspo();
-  $('buyCard')?.classList.add('open'); FOLD_OPEN.add('insBuy');
-  setTimeout(() => $('buySec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-};
 $('matchClose').onclick = () => $('matchSheet').classList.remove('on');
 $('wishClose').onclick = () => $('wishSheet').classList.remove('on');
 $('buyClose').onclick = () => $('buySheet').classList.remove('on');
