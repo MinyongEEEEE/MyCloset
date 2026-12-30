@@ -948,7 +948,7 @@ details.small>summary{cursor:pointer;list-style:none;justify-content:space-betwe
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.2</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.3</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -5604,6 +5604,7 @@ function wShrink(s, sx, sy, sw, sh, w, h) {   // 가는 줄무늬를 물결 없�
   for (let y = 0; y < h; y++) { const [l, v] = Y[y]; for (let x = 0; x < w; x++) { let p = 0, q = 0, u = 0, t = 0; for (let j = 0; j < v.length; j++) { const i = ((l + j) * w + x) * 4, m = v[j]; p += b[i] * m; q += b[i + 1] * m; u += b[i + 2] * m; t += b[i + 3] * m; } const i = (y * w + x) * 4, A = Math.max(0, Math.min(255, t)); if (A < 1) continue; d[i] = p * 255 / t; d[i + 1] = q * 255 / t; d[i + 2] = u * 255 / t; d[i + 3] = A; } }
   g.putImageData(D, 0, 0); return o;
 }
+const wTrimCut = mb => { let n = 0; const L = [...new Set(wTrim.values())]; for (const v of L) n += v.cv.width * v.cv.height * 4; for (const [k, v] of wTrim) { if (n <= mb * 1048576 || wTrim.size < 8) break; wTrim.delete(k); n -= v.cv.width * v.cv.height * 4; setTimeout(() => { if (![...wTrim.values()].includes(v)) wFree([v.cv]); }, 20000); } };   // 4.3 옷 사진 60장 → 110MB까지. 오래된 것부터, 그리는 중일 수 있어 20초 뒤에 비움
 const wTrim = new Map();   // 옷 사진: 빈 가장자리를 자르고, 하얀 테두리 1px 정리
 async function wSrc(it, raw = true) {
   const hq = !!(it.cutV || WFIX[it.id]?.r), re = raw && !it.cutV && WFIX[it.id]?.r && it.photo && it.cut && !it.noCut, src = U(re ? it.photo : pic(it)), hit = wTrim.get(src); if (hit) return hit;
@@ -5626,7 +5627,8 @@ async function wSrc(it, raw = true) {
     for (let y = 0; y < h; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; b0[i] = (a0[i - 2] + a0[i - 1] + a0[i] + a0[i + 1] + a0[i + 2]) / 5; }
     for (let y = 2; y < h - 2; y++) for (let x = 0; x < w; x++) { const i = y * w + x, v = (b0[i - 2 * w] + b0[i - w] + b0[i] + b0[i + w] + b0[i + 2 * w]) / 5; if (v === 0 || v === 255) continue; d[i * 4 + 3] = Math.min(a0[i], Math.max(0, Math.min(255, (v - 128) * 2.4 + 128))); } }
   g.putImageData(D, 0, 0); const r = { cv, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, hq };
-  if (wTrim.size > 60) wTrim.delete(wTrim.keys().next().value); wTrim.set(src, r); return r;
+  if (x1 <= x0) { cv.width = cv.height = 0; throw new Error('빈 그림'); }   // 4.3 메모리가 모자라 비어 나온 그림은 담아 두지 않음
+  wTrim.set(src, r); wTrimCut(110); return r;
 }
 /* 펼쳐 찍은 사진은 소매와 바지통이 바깥으로 벌어져 있음 → 한 줄씩 몸통과 소매 사이 빈틈(바지는 두 다리 사이)을 좁혀 팔을 내린 모양으로 */
 function wHang(D, x0, y0, x1, y1, cat) {
@@ -5649,7 +5651,10 @@ function wHang(D, x0, y0, x1, y1, cat) {
           for (let c = 0; c < 3; c++) d[j + c] = (P(i0, c) * (1 - fr) + P(i0 + 1, c) * fr) / A; d[j + 3] = A; } };
       if (leg) { row(x0, sp, mv / 2); row(sp + 1, x1, -mv / 2); } else if (z) row(sp, x1, -mv); else row(x0, sp, mv); } }
 }
-const wCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+/* 4.3 아이폰은 그림판(캔버스) 메모리에 한도가 있고 늦게 비움 → 작은 그림을 그릴 때 쓴 판은 끝나는 대로 바로 비움. 큰 그림(오늘 탭)이 같이 그려지는 중이면 건드리지 않음 */
+let wPool = null, wMainN = 0;
+const wFree = L => { for (const c of L || []) c.width = c.height = 0; };
+const wCanvas = (w, h) => { const c = document.createElement('canvas'); wPool?.push(c); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 const wCurve = (P, y) => { for (let i = 1; i < P.length; i++) if (y <= P[i][0]) { const [a, b] = [P[i - 1], P[i]]; return b[0] === a[0] ? b[1] : a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]); } return P[P.length - 1][1]; };
 function wRows(src, fn) {   // 한 줄씩 [나갈 왼, 나갈 오, 원래 왼, 원래 오] 조각으로 옮겨 그림. 픽셀 사이까지 계산해 계단이 안 생김
   const w = src.width, h = src.height, s = src.getContext('2d').getImageData(0, 0, w, h).data, o = wCanvas(w, h), g = o.getContext('2d'), D = g.createImageData(w, h), d = D.data, a = new Float32Array(w * 4);
@@ -5798,7 +5803,8 @@ function poloOpen(T, q, bare) {   // 단추 자리를 옷감으로 덮고, 가�
     const y9 = Math.floor((q.s + (ym - q.s) * .72) * h); for (let i = 0; i < l0.length - 1; i++) { const y = Math.round(l0[i][1]), y2 = Math.min(y9, Math.round(l0[i + 1][1])); for (let z = y; z < y2; z++) { const a = at(cL, z / h), b = at(cR, z / h); g.globalAlpha = Math.min(1, (y9 - z) / (h * .012)); g.drawImage(C, a, z, b - a, 1, l0[i][0], z, r0[i][0] - l0[i][0], 1); } } g.restore(); g.save(); g.globalCompositeOperation = 'destination-over'; g.fillStyle = c2; g.fillRect(sx - A * .5, y0, A, y1 - y0 + 1); g.restore(); }
   return { l: l0, r: r0, dk: 'rgb(' + [0, 1, 2].map(k => Math.round(p[k] * .55)) + ')' };
 }
-async function wornDraw(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버스 한 장씩
+const wornDraw = async c => { if (c.mini) return wornDraw0(c); wMainN++; wPool = null; try { return await wornDraw0(c); } finally { wMainN--; } };
+async function wornDraw0(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버스 한 장씩
   const key = wKey(c), hit = W_CACHE.get(key); if (hit) return hit;
   const DY = (c.o && (WPT[bid(c.o)]?.dy ?? (/더플/.test(c.o.memo || '') ? 5 : 0))) || 0, K = c.K || wK(154 + DY), FW = 100 * K, FH = (154 + DY) * K, CX = FW / 2, OT = K, TOP = K * (1 + DY), out = []; out.fh = 154 + DY;
   const fit = async (it, cm, wx = it.cat === 'outer' ? .95 : .93) => { const s = await wSrc(it), h = cm * K, w = s.w * h / s.h * wx; if (s.hq) return wShrink(s.cv, s.x, s.y, s.w, s.h, w, h); const o = wCanvas(w, h), g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(s.cv, s.x, s.y, s.w, s.h, 0, 0, o.width, o.height); return o; };
@@ -5883,12 +5889,14 @@ function wornMini(c, kind) {
 }
 async function miniDraw(bd) {
   const c = M_C.get(bd.dataset.m), im = bd.querySelector('.wm'); if (!c || !im || !bd.isConnected) return; const key = wKey(c) + (bd.dataset.big ? '|B' : '');
-  if (!M_IMG.has(key)) { try {
+  for (let k = 0; !M_IMG.has(key); k++) { const pool = wMainN ? null : []; wPool = pool; try {
     const k0 = bd.clientHeight * .96 * (window.devicePixelRatio || 1) / 154, K = k0 < 5 ? Math.max(4, k0 * 2) : Math.min(k0, 9), L = await wornDraw({ ...c, K, mini: 1 }), W = Math.round(100 * L.K), H = Math.round(L.fh * L.K), cv = wCanvas(W, H), g = cv.getContext('2d');
     for (const l of L) g.drawImage(l.cv, l.px ?? l.x / 100 * W, l.py ?? l.y / 100 * H, l.w / 100 * W, l.h / 100 * H);
-    const b = await new Promise(z => cv.toBlob(z, 'image/png')); cv.width = cv.height = 0; if (!b) throw new Error('blob');
+    const b = await new Promise(z => cv.toBlob(z, 'image/png')); if (!b) throw new Error('blob');
     if (M_IMG.size > 40) { const [k, u] = M_IMG.entries().next().value; URL.revokeObjectURL(u); M_IMG.delete(k); } M_IMG.set(key, URL.createObjectURL(b));
-  } catch (e) { console.warn('mini', e); if (bd.isConnected) { const d = document.createElement('div'); d.innerHTML = boardFlat(c); bd.replaceWith(d.firstChild); } return; } }
+  } catch (e) { console.warn('mini', k, e); ls.set('drawErr', { m: String(e?.message || e).slice(0, 160), w: (e?.stack || '').split('\n').slice(0, 3).join(' < ').slice(0, 300), k, at: Date.now() });
+    if (k < 2) { if (wPool === pool) wFree(pool); wPool = null; wTrimCut(20); await new Promise(z => setTimeout(z, k ? 1500 : 400)); if (!bd.isConnected) return; continue; }   // 4.3 두 번까지 다시 그려 봄
+    if (bd.isConnected) { const d = document.createElement('div'); d.innerHTML = boardFlat(c); bd.replaceWith(d.firstChild); } return; } finally { if (pool && wPool === pool) wFree(pool); wPool = null; } }
   if (im.isConnected) im.src = M_IMG.get(key);
 }
 function wornMinis(root) {
@@ -7848,7 +7856,7 @@ async function recCut(v) {   // 내 옷 누끼를 새 색으로: 밝기 결은 �
   const lab = (r, q, b) => { r = lut[r]; q = lut[q]; b = lut[b]; const x = f((.4124 * r + .3576 * q + .1805 * b) / .9505), y = f(.2126 * r + .7152 * q + .0722 * b), z = f((.0193 * r + .1192 * q + .9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
   let n = 0, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 28) if (d[i + 3] > 200) { const p = lab(d[i], d[i + 1], d[i + 2]); m[0] += p[0]; m[1] += p[1]; m[2] += p[2]; n++; } m = m.map(x => x / Math.max(1, n)); const T = lab(...[1, 3, 5].map(i => parseInt(v._hex.slice(i, i + 2), 16))), s = T[0] < m[0] * .8 ? .72 : m[0] < 22 && T[0] > 50 ? 1.6 : 1;
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const p = lab(d[i], d[i + 1], d[i + 2]), L = Math.max(0, Math.min(99, T[0] + (p[0] - m[0]) * s)), y = (L + 16) / 116, x = fi(y + (T[1] + (p[1] - m[1]) * .3) / 500) * .9505, z = fi(y - (T[2] + (p[2] - m[2]) * .3) / 200) * 1.089, Y = fi(y); d[i] = gm(3.2406 * x - 1.5372 * Y - .4986 * z); d[i + 1] = gm(-.9689 * x + 1.8758 * Y + .0415 * z); d[i + 2] = gm(.0557 * x - .204 * Y + 1.057 * z); }
-  g.putImageData(D, 0, 0); const b = await new Promise(z => cv.toBlob(z, 'image/png')), u = URL.createObjectURL(b); REC_CUT.set(v.id, u); return u;
+  g.putImageData(D, 0, 0); const b = await new Promise(z => cv.toBlob(z, 'image/png')); wFree([cv]); if (!n || !b) throw new Error('새 색 그림'); const u = URL.createObjectURL(b); REC_CUT.set(v.id, u); return u;
 }
 const REC_TAG = { lay: '니트 밑에 한 줄', fit: '잘 맞던 옷, 새 색으로', wake: '안 입던 옷 살리기', try: '새로운 시도' }, REC_NO = [['color', '색이 별로'], ['kind', '이런 종류 안 입어'], ['have', '비슷한 옷 있어'], ['later', '지금은 말고']];
 let REC_NOW = [], recNo = '';
@@ -7881,7 +7889,7 @@ function recBind() {
     if (b.dataset.a === 'no') { recNo = x.id; return again(); }
     if (b.dataset.r) { put('no', b.dataset.r); recNo = ''; toast({ color: '이 색은 덜 권할게요', kind: '이런 종류는 안 권할게요', have: '빼 둘게요', later: '이번엔 넘어갈게요' }[b.dataset.r]); return again(); } };
   if ($('recWant')) $('recWant').onclick = e => { const b = e.target.closest('button'), id = e.target.closest('[data-id]')?.dataset.id; if (!b || !id) return; const v = recState().ans[id]; if (b.dataset.w === 'find') return recFind(v.name); if (b.dataset.w === 'see') return recSee(id); if (b.dataset.w === 'got') openBought({ cat: v.cat, sub: v.sub, color: v.color, name: v.name }); save(st => { delete st.ans[id]; }); again(); };
-  const now = REC_NOW, run = el => { mRun = mRun.then(async () => { const x = now[+el.dataset.i]; if (!x || !el.isConnected) return; const u = await recCut(x.v); x.v.cut = x.v.photo = u; x.v.cutV = 1; for (const bd of el.querySelectorAll('.board')) await miniDraw(bd); recAhead(); }).catch(e => console.warn('rec draw', e)); };
+  const now = REC_NOW, run = el => { mRun = mRun.then(async () => { const x = now[+el.dataset.i]; if (!x || !el.isConnected) return; const u = await recCut(x.v).catch(async e => { console.warn('rec cut', e); wTrimCut(20); await new Promise(z => setTimeout(z, 800)); return recCut(x.v); }); x.v.cut = x.v.photo = u; x.v.cutV = 1; for (const bd of el.querySelectorAll('.board')) await miniDraw(bd); recAhead(); }).catch(e => console.warn('rec draw', e)); };
   const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } }), { rootMargin: '100px' }) : null; box.querySelectorAll('.rec').forEach(el => io ? io.observe(el) : run(el));
 }
 function recDraw(ready) { const el = $('recCard'), h = recHtml(state.recImgs || [], ready); if (!el || !h) return renderShop(); el.outerHTML = h; recBind(); }   // 4.1 제안 카드만 (사진 335장을 다시 읽지 않음)
@@ -8327,7 +8335,7 @@ async function delSamples() {
    ========================================================= */
 async function exportData() {
   const inspo = await dbAll('inspo');
-  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), cgLog: cgLog(), fitLog: fitLog(), cgAsk: ls.get('cgAsk', []), cgPh: ls.get('cgPh', []), cgSnap: ls.get('cgSnap', []), fitRuleOff: ls.get('fitRuleOff', []) })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ v: 2, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo, profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), cgLog: cgLog(), fitLog: fitLog(), drawErr: ls.get('drawErr', null), cgAsk: ls.get('cgAsk', []), cgPh: ls.get('cgPh', []), cgSnap: ls.get('cgSnap', []), fitRuleOff: ls.get('fitRuleOff', []) })], { type: 'application/json' });
   const a = document.createElement('a');
   ls.set('lastBackup', Date.now()); setTimeout(renderBackupBanner, 100);
   a.href = URL.createObjectURL(blob); a.download = 'closet-backup-' + todayStr() + '.json';
@@ -8354,7 +8362,7 @@ async function exportLite() {
       if (typeof o === 'string' && o.startsWith('data:image/')) { const h = await imgHash(o); if (h && known.has(h)) { cnt.skip++; return '@img:' + h; } cnt.keep++; return o; }
       return o;
     };
-    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), cgLog: cgLog(), fitLog: fitLog(), cgAsk: ls.get('cgAsk', []), cgPh: ls.get('cgPh', []), cgSnap: ls.get('cgSnap', []), fitRuleOff: ls.get('fitRuleOff', []) });
+    const data = await walk({ v: 2, lite: true, at: new Date().toISOString(), items: state.items, logs: state.logs, inspo: await dbAll('inspo'), profile: inspoProfile(), prefFit: prefFit(), outfits: await dbAll('outfits'), body: bodyInfo(), skips: skipsAll(), skipLog: ls.get('skipLog', []), cmpLog: ls.get('cmpLog', []), lookUse: lookUseAll(), gap: gapAns(), rec: recState(), likes: likesAll(), tagCheck: tcPlan(), cgLog: cgLog(), fitLog: fitLog(), drawErr: ls.get('drawErr', null), cgAsk: ls.get('cgAsk', []), cgPh: ls.get('cgPh', []), cgSnap: ls.get('cgSnap', []), fitRuleOff: ls.get('fitRuleOff', []) });
     const name = 'closet-claude-' + todayStr() + '.json', blob = new Blob([JSON.stringify(data)], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
     const mb = (blob.size / 1048576).toFixed(1);
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} }
