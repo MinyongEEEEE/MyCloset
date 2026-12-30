@@ -758,6 +758,14 @@ details.small>summary{cursor:pointer;list-style:none;justify-content:space-betwe
 @media (prefers-color-scheme:light){.recf,.recf .board,.cg-me,.cg-me .board{background:var(--card)!important}}
 .jump{position:sticky;top:0;z-index:5;margin:-6px -16px 0!important;padding:var(--top) 8px 0;background:var(--bg)}
 .jump+*{margin-top:12px}
+/* 4.1 기다리는 표시 */
+.spin{display:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+#recMore{display:inline-flex;align-items:center;gap:6px}#recCard.busy .spin{display:inline-block}#recCard.busy .recs{opacity:.35;pointer-events:none;transition:opacity .15s}
+.recf .board:has(.wm[src^="data:"])::after,.recbig:has(.wm[src^="data:"])::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-13px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);animation:spin .8s linear infinite}
+#recCard.fresh .rec{animation:recin .28s ease-out}@keyframes recin{from{opacity:0;transform:translateX(18px)}}
+#recWant [data-id]{flex-wrap:wrap;gap:8px;padding:12px 0}#recWant [data-id] .mini-btn{flex:1!important}.recsee{flex:0 0 100%;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px}.recsee b{font-size:15.5px;font-weight:600}.recsee span{font-size:12.5px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){#recCard.fresh .rec{animation:none}}
 </style>
 </head>
 <body>
@@ -940,7 +948,7 @@ details.small>summary{cursor:pointer;list-style:none;justify-content:space-betwe
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.0</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.1</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -7764,27 +7772,34 @@ function recOutfits(x, own, R) {   // 새 옷을 내 옷 세 벌에 입혀 봄
   return out;
 }
 const recTee = (c, own, k) => { const L = own.filter(i => isTee(i) && isCut(i) && i.pattern === '무지' && !i.collar && !/헨리/.test(recWho(i)) && ['화이트', '아이보리', '크림', '그레이'].includes(i.color)).sort((a, b) => (b.sub === '긴팔티') - (a.sub === '긴팔티') || Math.abs(labOf(itemHex(b))[0] - labOf(itemHex(c.t))[0]) - Math.abs(labOf(itemHex(a))[0] - labOf(itemHex(c.t))[0])); return L[0] || null; };
-function recPicks(force) {
-  const own = owned(), photos = (state.recImgs || []), R = gapReact(), st = recState(), wk = recWeek(st), C = recCands(own, photos, R, { ...st, ans: st.ans || {} });
+/* 4.1 고르기(recPlan)와 저장(recPicks)을 나눔. next = 다른 제안: 지금 보이는 것과 '사고 싶어요'에 담은 것은 빼고 세 자리를 모두 새로 고름
+   처음 보는 것부터, 다 봤으면 가장 오래전에 본 것부터 (seen의 순서 = 본 순서) */
+function recPlan(next) {
+  const own = owned(), photos = (state.recImgs || []), R = gapReact(), st = recState(), wk = recWeek(st), C0 = recCands(own, photos, R, { ...st, ans: st.ans || {} }), fk = x => x.fam + x.nm;
   const all = recCands(own, photos, R, { ans: {} }), byId = Object.fromEntries(all.map(x => [x.id, x]));
-  
-  const old = Object.fromEntries(Object.entries(st.seen || {}).filter(([, d]) => dayGap(d, todayStr()) < 28)), oldK = new Set(Object.keys(old).map(id => byId[id]).filter(Boolean).map(x => x.fam + x.nm)), P = C.filter(x => !oldK.has(x.fam + x.nm)), usedF = new Set(), usedC = new Set(), res = !force && st.week === wk ? (st.picks || []).filter(p => byId[p.id]).map(p => recFill({ ...byId[p.id], slot: p.slot }, own, R)).filter(x => x.outs.length) : []; for (const x of res) { usedF.add(x.fam); usedC.add(x.nm); }
-  const take = (slot, sc) => { if (res.some(x => x.slot === slot)) return; for (const Q of [P, C]) { const L = Q.filter(x => !usedF.has(x.fam) && !usedC.has(x.nm)).map(x => [sc(x), x]).filter(y => y[0] > 0).sort((a, b) => b[0] - a[0]); for (const [, x] of L.slice(0, 12)) { const y = recFill({ ...x, slot }, own, R); if (y.outs.length < 2) continue; res.push(y); usedF.add(x.fam); usedC.add(x.nm); return; } } };
+  const old = Object.fromEntries(Object.entries(st.seen || {}).filter(([, d]) => dayGap(d, todayStr()) < 28)), seenK = new Map(Object.keys(old).filter(id => byId[id]).map((id, i) => [fk(byId[id]), i]));
+  const cut = new Set([...Object.entries(st.ans || {}).filter(([, v]) => v.a === 'want').map(([id]) => id), ...(next ? (st.picks || []).map(p => p.id) : [])].filter(id => byId[id]).map(id => fk(byId[id])));
+  const C = C0.filter(x => !cut.has(fk(x))), P = C.filter(x => !seenK.has(fk(x))), O = C.filter(x => seenK.has(fk(x))), usedF = new Set(), usedC = new Set(), res = !next && st.week === wk ? (st.picks || []).filter(p => byId[p.id]).map(p => recFill({ ...byId[p.id], slot: p.slot }, own, R)).filter(x => x.outs.length) : []; for (const x of res) { usedF.add(x.fam); usedC.add(x.nm); }
+  const take = (slot, sc) => { if (res.some(x => x.slot === slot)) return; for (const Q of [P, O]) { const L = Q.filter(x => !usedF.has(x.fam) && !usedC.has(x.nm)).map(x => [sc(x), x]).filter(y => y[0] > 0).sort((a, b) => (Q === O ? seenK.get(fk(a[1])) - seenK.get(fk(b[1])) : 0) || b[0] - a[0]); for (const [, x] of L.slice(0, 12)) { const y = recFill({ ...x, slot }, own, R); if (y.outs.length < 2) continue; res.push(y); usedF.add(x.fam); usedC.add(x.nm); return; } } };
   take('fit', x => x.cat === 'shoes' || !x.famN && x.ek >= 3 ? x.base * 2 + Math.min(x.ek, 12) * .08 + Math.min(x.n, 30) * .01 - (x.weak ? .5 : 0) - (x.v.cat === 'shoes' ? .6 : 0) - x.lg : 0);
   take('wake', x => { if (!['top', 'bottom'].includes(x.v.cat)) return 0; const W = recWake(x, own, R); return W.length >= 2 ? W.length * .5 + x.base + Math.min(x.ek, 12) * .04 - x.famN * .3 - (x.weak ? .25 : 0) - x.lg : 0; });
-  take('try', x => x.own0 && x.ev <= 6 ? x.base * 1.5 + Math.min(x.n, 30) * .02 - x.ev * .05 - (x.weak ? .5 : 0) + (x.v.cat === 'shoes' ? .4 : 0) - x.lg : 0);
-  res.sort((a, b) => ['fit', 'wake', 'try'].indexOf(a.slot) - ['fit', 'wake', 'try'].indexOf(b.slot)); const seen = { ...old }; for (const x of res) seen[x.id] = todayStr(); ls.set('rec', { ...st, week: wk, picks: res.map(x => ({ id: x.id, slot: x.slot })), seen }); return res;
+  const tryS = x => x.base * 1.5 + Math.min(x.n, 30) * .02 - x.ev * .05 - (x.weak ? .5 : 0) + (x.v.cat === 'shoes' ? .4 : 0) - x.lg;
+  const n0 = P.filter(x => x.own0 && x.ev <= 6).length; if (n0) take('try', x => x.own0 && x.ev <= 6 && !seenK.has(fk(x)) ? tryS(x) : 0);
+  take('try', x => !x.famN && x.ev <= 12 ? tryS(x) : 0);   // 옷장에 없는 색을 다 봤으면, 그 종류로는 아직 없는 색까지
+  res.sort((a, b) => ['fit', 'wake', 'try'].indexOf(a.slot) - ['fit', 'wake', 'try'].indexOf(b.slot)); return { res, old, wk };
 }
+function recSave({ res, old, wk }) { const seen = { ...old }; for (const x of res) { delete seen[x.id]; seen[x.id] = todayStr(); } ls.set('rec', { ...recState(), week: wk, picks: res.map(x => ({ id: x.id, slot: x.slot })), seen }); return res; }
+const recPicks = () => recSave(recPlan());
 function recWake(x, own, R) {   // 반응이 약했는데 이 옷과 색이 맞는 내 옷
   const want = x.v.cat === 'bottom' ? 'top' : 'bottom', mon = new Date().getMonth() + 1, cold = mon >= 10 || mon <= 3;
   return own.filter(i => { if (i.cat !== want || !isCut(i) || busy(i) || (cold && (i.warmth <= 1 || /린넨|나일론/.test(recWho(i)))) || (want === 'top' && !isKnit(i)) || i.sub === '조거팬츠') return false; const [g, b] = R[i.id] || [0, 0]; return b >= 2 && g <= b * .7 && (x.v.cat === 'bottom' ? recFits(i, x.v) : recFits(x.v, i)); }).sort((a, b) => (R[b.id]?.[1] || 0) - (R[a.id]?.[1] || 0)).slice(0, 5);
 }
 function recFill(x, own, R) {
-  if (x.slot === 'wake') x.wake = recWake(x, own, R); x.outs = recOutfits(x, own, R); const [g, b] = R[x.b.id] || [0, 0], s = x.b.color + ' ' + recShape(x.b), W = (x.wake || []).slice(0, 3).map(i => i.color).filter((c, i, a) => a.indexOf(c) === i).join(', ');
+  if (x.slot === 'wake') x.wake = recWake(x, own, R); if (REC_CUT.has(x.v.id)) { x.v.cut = x.v.photo = REC_CUT.get(x.v.id); x.v.cutV = 1; } x.outs = recOutfits(x, own, R); const [g, b] = R[x.b.id] || [0, 0], s = x.b.color + ' ' + recShape(x.b), W = (x.wake || []).slice(0, 3).map(i => i.color).filter((c, i, a) => a.indexOf(c) === i).join(', ');
   const kindN = { knit: '니트', shirt: '셔츠', polo: '카라티', pants: '바지', cord: '코듀로이', shoe: '구두', sneaker: '스니커즈', coat: '코트' }[x.fam] || x.b.sub;
   x.why = x.slot === 'fit' ? josa(s, '은', '는') + ' 좋아요 ' + g + '번, 별로 ' + b + '번이었어요. 같은 모양인데 ' + x.nm + ' ' + josa(kindN, '은', '는') + ' 한 벌도 없어요. 저장한 사진에도 ' + x.ek + '번 나와요'
     : x.slot === 'wake' ? '반응이 약하던 ' + W + ' ' + (x.v.cat === 'bottom' ? '니트' : '바지') + '랑 색이 잘 맞아요. 새로 사도 지금 있는 옷을 더 입게 돼요'
-    : josa(s, '은', '는') + ' 좋아요를 ' + g + '번 받았어요. 모양은 그대로 두고, 아직 한 벌도 없는 ' + josa(x.nm, '으로', '로') + ' 바꿔 보는 거예요';
+    : josa(s, '은', '는') + ' 좋아요를 ' + g + '번 받았어요. 모양은 그대로 두고, ' + (x.own0 ? '아직 한 벌도 없는 ' : kindN + '로는 아직 없는 ') + josa(x.nm, '으로', '로') + ' 바꿔 보는 거예요';
   x.care = x.weak ? '다만 ' + josa(recWho(x.weak), '은', '는') + ' 별로가 ' + R[x.weak.id][1] + '번이었어요. 살 때 소재와 핏을 더 꼼꼼히 보세요' : ''; return x;
 }
 const REC_CUT = new Map(), bid = it => { const s = it?.id || ''; return s.startsWith('rec~') ? s.split('~')[1] : s; };
@@ -7799,13 +7814,13 @@ async function recCut(v) {   // 내 옷 누끼를 새 색으로: 밝기 결은 �
 }
 const REC_TAG = { fit: '잘 맞던 옷, 새 색으로', wake: '안 입던 옷 살리기', try: '새로운 시도' }, REC_NO = [['color', '색이 별로'], ['kind', '이런 종류 안 입어'], ['have', '비슷한 옷 있어'], ['later', '지금은 말고']];
 let REC_NOW = [], recNo = '';
-function recHtml(imgs) {
-  state.recImgs = imgs; try { REC_NOW = recPicks(); } catch (e) { console.warn('rec', e); REC_NOW = []; }
+function recHtml(imgs, ready) {
+  state.recImgs = imgs; try { REC_NOW = ready || recPicks(); } catch (e) { console.warn('rec', e); REC_NOW = []; }
   const st = recState(), want = Object.entries(st.ans || {}).filter(([id, v]) => v.a === 'want'); if (!REC_NOW.length && !want.length) return '';
-  return '<div class="card stack" id="recCard"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">이번 주 제안</h3><button class="mini-btn" id="recMore" style="flex:none">다른 제안</button></div><div class="small muted">사진에 없어도 먼저 권하는 옷을 내 옷에 입혀 봤어요</div><div class="recs">' +
-    REC_NOW.map((x, i) => { const a = st.ans?.[x.id]?.a; return '<div class="rec" data-i="' + i + '"><div class="recf">' + x.outs.map((c, k) => { const id = 'r' + (++mSeq); M_C.set(id, c); return '<div class="board worn mini" data-q="1" data-m="' + id + '" style="background:' + boardBg(c) + '"><img class="wm" alt="' + esc(x.v.memo) + ' 코디 ' + (k + 1) + '" style="left:0;width:100%" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="></div>'; }).join('') + '</div><div class="recb"><span class="rect">' + REC_TAG[x.slot] + '</span><b>' + esc(x.v.memo) + '</b><p>' + esc(x.why) + '</p>' + (x.care ? '<p class="muted">' + esc(x.care) + '</p>' : '') +
+  return '<div class="card stack" id="recCard"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">이번 주 제안</h3><button class="mini-btn" id="recMore" style="flex:none"><i class="spin"></i><span>다른 제안</span></button></div><div class="small muted">사진에 없어도 먼저 권하는 옷을 내 옷에 입혀 봤어요</div><div class="recs">' +
+    REC_NOW.map((x, i) => { const a = st.ans?.[x.id]?.a; return '<div class="rec" data-i="' + i + '"><div class="recf">' + x.outs.map((c, k) => { const id = 'r' + (++mSeq); M_C.set(id, c); return '<div class="board worn mini" data-q="1" data-m="' + id + '" style="background:' + boardBg(c) + '"><img class="wm" alt="' + esc(x.v.memo) + ' 코디 ' + (k + 1) + '" style="left:0;width:100%" src="' + (x.v.cutV && M_IMG.get(wKey(c)) || 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==') + '"></div>'; }).join('') + '</div><div class="recb"><span class="rect">' + REC_TAG[x.slot] + '</span><b>' + esc(x.v.memo) + '</b><p>' + esc(x.why) + '</p>' + (x.care ? '<p class="muted">' + esc(x.care) + '</p>' : '') +
       (recNo === x.id ? '<div class="chips">' + REC_NO.map(([k, n]) => '<button data-r="' + k + '">' + n + '</button>').join('') + '</div>' : '<div class="row"><button class="btn' + (a === 'want' ? ' dark' : '') + '" data-a="want">사고 싶어요</button><button class="btn" data-a="no">별로</button><button class="btn" data-a="find">찾아보기</button></div>') + '</div></div>'; }).join('') + '</div>' +
-    (want.length ? '<div class="stack" id="recWant"><div class="small" style="font-weight:700">사고 싶은 옷 ' + want.length + '</div>' + want.map(([id, v]) => '<div class="row" style="align-items:center" data-id="' + esc(id) + '"><span class="small" style="flex:1;font-weight:600">' + esc(v.name) + '</span><button class="mini-btn" data-w="find" style="flex:none">찾아보기</button><button class="mini-btn" data-w="got" style="flex:none">샀어요</button><button class="mini-btn" data-w="x" style="flex:none">빼기</button></div>').join('') + '</div>' : '') + '</div>';
+    (want.length ? '<div class="stack" id="recWant"><div class="small" style="font-weight:700">사고 싶은 옷 ' + want.length + '</div>' + want.map(([id, v]) => '<div class="row" style="align-items:center" data-id="' + esc(id) + '"><button class="recsee" data-w="see"><b>' + esc(v.name) + '</b><span>내 옷에 입혀 보기</span></button><button class="mini-btn" data-w="find" style="flex:none">찾아보기</button><button class="mini-btn" data-w="got" style="flex:none">샀어요</button><button class="mini-btn" data-w="x" style="flex:none">빼기</button></div>').join('') + '</div>' : '') + '</div>';
 }
 const recFind = name => window.open(FIND_SHOPS[0][1](name), '_blank', 'noopener');
 async function recBig(x, i) {   // v3.15 제안 코디 크게 보기 (사용자 12-27: "한 번만 클릭하면 크게 볼 수 있게")
@@ -7816,16 +7831,34 @@ async function recBig(x, i) {   // v3.15 제안 코디 크게 보기 (사용자 
   $('buyBody').querySelectorAll('[data-k]').forEach(b => b.onclick = () => recBig(x, +b.dataset.k)); if (!REC_CUT.has(x.v.id)) x.v.cut = x.v.photo = await recCut(x.v); miniDraw(bd);
 }
 function recBind() {
-  const box = $('recCard'); if (!box) return; const save = f => { const st = recState(); f(st); ls.set('rec', st); }, again = async () => { const l = box.querySelector('.recs')?.scrollLeft || 0; await renderShop(); const q = $('recCard')?.querySelector('.recs'); if (q) q.scrollLeft = l; };
-  $('recMore').onclick = () => { save(st => { st.picks = (st.picks || []).filter(p => st.ans?.[p.id]?.a === 'want'); }); recNo = ''; again(); };
+  const box = $('recCard'); if (!box) return; const save = f => { const st = recState(); f(st); ls.set('rec', st); }, again = async () => { const l = box.querySelector('.recs')?.scrollLeft || 0; recDraw(); const q = $('recCard')?.querySelector('.recs'); if (q) q.scrollLeft = l; };
+  $('recMore').onclick = async () => {   // 4.1 누르자마자 표시 → 고르기 → 세 장 바꾸고 알려 주기
+    if (box.classList.contains('busy')) return; box.classList.add('busy'); $('recMore').disabled = true; $('recMore').querySelector('span').textContent = '고르는 중'; recNo = '';
+    await new Promise(z => requestAnimationFrame(() => setTimeout(z, 30)));
+    try { const pl = recNextPlan(); if (!pl.res.length) { box.classList.remove('busy'); $('recMore').disabled = false; $('recMore').querySelector('span').textContent = '다른 제안'; toast('지금은 더 권할 옷이 없어요'); return; }
+      recSave(pl); recDraw(pl.res); $('recCard').classList.add('fresh'); toast('새 제안 ' + pl.res.length + '개로 바꿨어요'); } catch (e) { console.warn('rec next', e); recDraw(); toast('바꾸지 못했어요. 다시 눌러 주세요'); } };
   box.querySelector('.recs').onclick = e => { const b = e.target.closest('button'), el = e.target.closest('.rec'), bd = e.target.closest('.board'); if (el && bd) return recBig(REC_NOW[+el.dataset.i], [...bd.parentNode.children].indexOf(bd)); if (!b || !el) return; const x = REC_NOW[+el.dataset.i], put = (a, why) => save(st => { st.ans = { ...(st.ans || {}), [x.id]: { a, ...(why ? { why } : {}), at: Date.now(), name: x.v.memo, cat: x.v.cat, sub: x.v.sub, color: x.v.color } }; if (a === 'no') st.picks = (st.picks || []).filter(p => p.id !== x.id); });
     if (b.dataset.a === 'find') return recFind(x.v.memo);
     if (b.dataset.a === 'want') { if (recState().ans?.[x.id]?.a === 'want') save(st => { delete st.ans[x.id]; }); else { put('want'); toast('아래 사고 싶은 옷에 담았어요'); } return again(); }
     if (b.dataset.a === 'no') { recNo = x.id; return again(); }
     if (b.dataset.r) { put('no', b.dataset.r); recNo = ''; toast({ color: '이 색은 덜 권할게요', kind: '이런 종류는 안 권할게요', have: '빼 둘게요', later: '이번엔 넘어갈게요' }[b.dataset.r]); return again(); } };
-  if ($('recWant')) $('recWant').onclick = e => { const b = e.target.closest('button'), id = e.target.closest('[data-id]')?.dataset.id; if (!b || !id) return; const v = recState().ans[id]; if (b.dataset.w === 'find') return recFind(v.name); if (b.dataset.w === 'got') openBought({ cat: v.cat, sub: v.sub, color: v.color, name: v.name }); save(st => { delete st.ans[id]; }); again(); };
-  const run = el => { mRun = mRun.then(async () => { const x = REC_NOW[+el.dataset.i]; if (!x || !el.isConnected) return; const u = await recCut(x.v); x.v.cut = x.v.photo = u; x.v.cutV = 1; for (const bd of el.querySelectorAll('.board')) await miniDraw(bd); }).catch(e => console.warn('rec draw', e)); };
+  if ($('recWant')) $('recWant').onclick = e => { const b = e.target.closest('button'), id = e.target.closest('[data-id]')?.dataset.id; if (!b || !id) return; const v = recState().ans[id]; if (b.dataset.w === 'find') return recFind(v.name); if (b.dataset.w === 'see') return recSee(id); if (b.dataset.w === 'got') openBought({ cat: v.cat, sub: v.sub, color: v.color, name: v.name }); save(st => { delete st.ans[id]; }); again(); };
+  const now = REC_NOW, run = el => { mRun = mRun.then(async () => { const x = now[+el.dataset.i]; if (!x || !el.isConnected) return; const u = await recCut(x.v); x.v.cut = x.v.photo = u; x.v.cutV = 1; for (const bd of el.querySelectorAll('.board')) await miniDraw(bd); recAhead(); }).catch(e => console.warn('rec draw', e)); };
   const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } }), { rootMargin: '100px' }) : null; box.querySelectorAll('.rec').forEach(el => io ? io.observe(el) : run(el));
+}
+function recDraw(ready) { const el = $('recCard'), h = recHtml(state.recImgs || [], ready); if (!el || !h) return renderShop(); el.outerHTML = h; recBind(); }   // 4.1 제안 카드만 (사진 335장을 다시 읽지 않음)
+/* 4.1 다음 제안 미리 준비: 지금 카드를 다 그린 뒤, 살 옷 탭을 보고 있을 때만 첫 장 그림까지. 답이나 평가가 바뀌었으면 버리고 다시 고름 */
+let recN = null, recNT = 0;
+const recKey = () => JSON.stringify(recState()) + '|' + state.items.length + '|' + state.logs.length + '|' + likesAll().length + '|' + skipsAll().length + '|' + JSON.stringify(ls.get('gap', null)) + todayStr();
+const recNextPlan = () => { const k = recKey(); if (recN?.k !== k) recN = { k, pl: recPlan(true) }; return recN.pl; };
+function recAhead() {
+  clearTimeout(recNT); recNT = setTimeout(async () => { const see = () => $('recCard') && $('p-shop').classList.contains('on') && !document.hidden; if (!see()) return;
+    try { const pl = recNextPlan(), x = pl.res[0]; if (!x) return; const it = pl.res; for (const y of it) { await mRun; if (!see() || recN?.pl !== pl) return; mRun = mRun.then(async () => { y.v.cut = y.v.photo = await recCut(y.v); y.v.cutV = 1; }).catch(() => {}); }
+      const h = $('recCard').querySelector('.recf .board')?.clientHeight; for (const c of x.outs) { await mRun; if (!h || !see() || recN?.pl !== pl) return; mRun = mRun.then(() => recPre(c, h)).catch(() => {}); } } catch (e) { console.warn('rec ahead', e); } }, 900);
+}
+async function recPre(c, h) { const bd = document.createElement('div'), id = 'r' + (++mSeq); M_C.set(id, c); bd.className = 'board'; bd.dataset.m = id; bd.style.cssText = 'position:fixed;left:-999px;top:0;width:10px;visibility:hidden;height:' + h + 'px'; bd.innerHTML = '<img class="wm" alt="">'; document.body.appendChild(bd); try { await miniDraw(bd); } finally { bd.remove(); M_C.delete(id); } }
+function recSee(id) {   // 사고 싶은 옷을 내 옷에 다시 입혀 보기
+  const own = owned(), R = gapReact(), x = recCands(own, state.recImgs || [], R, { ans: {} }).find(y => y.id === id), y = x && recFill({ ...x, slot: 'fit' }, own, R); if (!y?.outs.length) return toast('지금은 입혀 볼 짝이 없어요'); recBig(y, 0);
 }
 function buyGridHtml(pr, imgs) {   // v3.4 '사진 수'가 아니라 '사진엔 있는데 내 옷장에 없는 자리'로. 내 답(사고 싶어요·굳이·이미 있어요)을 기억
   const all = gapQueue(imgs), cut = state.gapAll ? all : all.slice(0, BUY_SHOW), off = Object.entries(gapAns()).filter(([k, v]) => v.a !== 'want' && GAR_K[k.split('|')[0]]);
