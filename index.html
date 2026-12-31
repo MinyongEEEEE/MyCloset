@@ -948,7 +948,7 @@ details.small>summary{cursor:pointer;list-style:none;justify-content:space-betwe
     <h3>샘플 데이터</h3>
     <div class="row"><button class="btn" id="sampleAdd">샘플 옷 넣기</button><button class="btn danger" id="sampleDel">샘플 지우기</button></div>
   </div>
-  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.3</div>
+  <div class="small muted" style="text-align:center">날씨 정보: Open-Meteo · 버전 4.4</div>
 </div></section>
 
 <!-- v3.0 옷 추가 방법 -->
@@ -1180,11 +1180,14 @@ const isShortShirt = i => !!i && i.cat === 'top' && SHIRT_SUBS.includes(i.sub) &
 /* v2.24 터틀넥 받쳐 입기: 크루넥·브이넥 니트 안에 얇은 터틀넥(목만 올라오게). 터틀넥·하이넥·집업·카라 니트 안에는 X */
 const HIGH_NECK = /터틀|하이넥|모크넥|스탠드|집업|카라|칼라|폴로|헨리/;
 const isTurtle = i => !!i && i.cat === 'top' && (i.sub === '터틀넥' || (['얇은 니트', '긴팔티'].includes(i.sub) && /터틀|모크넥|하이넥/.test(i.memo || '')));
+/* v4.4 폴로 안에는 카라 없는 티를 받쳐 입음 (사용자 12-28 "완전 가능해", 12-31 "대신 카라가 없는걸로"). 니트나 긴팔티로 저장된 폴로도 이름으로 같이 봄 */
+const poloTop = i => !!i && i.cat === 'top' && (i.sub === '폴로셔츠' || /폴로|카라티/.test(i.memo || ''));
 function layerAllowed(t, inn) {
   if (!inn) return true;
   if (!t || t === inn) return false;
   if (badLayer(t, inn)) return false;                      // 카라 위 카라 X (카라 니트 안 셔츠 등)
   if (isShortShirt(inn)) return false;                     // v2.22 반팔 셔츠는 어떤 상의 안에도 X
+  if (poloTop(t)) { if (isCollared(inn) || SHIRT_SUBS.includes(inn.sub)) return false; if (!KNIT_TOPS.includes(t.sub)) return LAYER_TEE.includes(inn.sub) && !(isShortShirt(t) && inn.sub === '긴팔티'); }   // 반팔 폴로 밑으로 긴팔 소매가 나오는 건 빼고
   if (KNIT_TOPS.includes(t.sub) && LAYER_OPEN.includes(inn.sub)) return true;
   if (t.sub === '맨투맨' && LAYER_OPEN.includes(inn.sub)) return true;
   if (KNIT_TOPS.includes(t.sub) && inn.sub === '반팔티' && !colorOf(inn.color)[2]) return true;
@@ -4161,7 +4164,7 @@ function innerOptions(t, tops, wd) {
   if (wd.feel > 22) return [null];                               // 더운 날은 레이어드 안 함
   // v2.22 (사용자: "이너가 반팔로 고정? 긴팔 티셔츠나 셔츠를 입을 수도 있잖아") 체감 8℃ 이하면 니트 안 보이는 이너도 반팔티보다 긴팔 셔츠 쪽
   const coldIn = i => wd.feel <= 8 && KNIT_TOPS.includes(t.sub) && i.sub === '반팔티' ? 1 : 0;
-  const pool = tops.filter(i => i !== t && layerAllowed(t, i)).map(i => [i, layerScore(t, i) + itemPenalty(i, [1, 5]) + coldIn(i) + Math.random()])
+  const pool = tops.filter(i => i !== t && layerAllowed(t, i) && !(poloTop(t) && (busy(i) || fitN(i) > fitN(t)))).map(i => [i, layerScore(t, i) + itemPenalty(i, [1, 5]) + coldIn(i) + Math.random()])
     .sort((a, b) => a[1] - b[1]).slice(0, 5).map(x => x[0]);
   return [null, ...pool];
 }
@@ -4184,6 +4187,7 @@ function layerScore(t, inn) {
 const layeredWarmth = (t, inn) => inn ? Math.min(5, Math.max(t.warmth, inn.warmth) + 1) : t.warmth;
 function layerReason(c) {
   if (!c.in) return '';
+  if (poloTop(c.t)) return '폴로 안에 ' + c.in.color + ' ' + josa(c.in.sub, '을', '를') + ' 받쳐 입어서 목이랑 밑단으로 살짝 보여요';
   if (LAYER_OPEN.includes(c.t.sub)) return josa(c.in.sub, '을', '를') + ' ' + c.t.sub + ' 안에 받쳐 입어 앞으로 보이게 했어요';
   if (['셔츠', '린넨셔츠'].includes(c.in.sub)) return c.t.sub + ' 안에 셔츠를 입어 깃과 밑단이 보이는 레이어드예요';
   if (c.in.sub === '반팔티' && c.t.sub === '긴팔티') return c.t.color + ' 긴팔티 밑단·소매로 ' + c.in.color + ' 반팔티가 보이게 겹쳤어요';
@@ -5825,7 +5829,7 @@ async function wornDraw0(c) {   // 전체 151cm × 100cm 판에 옷마다 캔버
     for (let y = Math.round(oy); y < hem + 24 * K; y++) { const v = Math.max(0, Math.round(Math.min(y, hem - 7 * K))), yy = Math.round(y - oy); let l = mid, q = mid; if (a[(v * T.width + mid) * 4 + 3] >= 128) { while (l > 0 && a[(v * T.width + l - 1) * 4 + 3] >= 128) l--; while (q < T.width - 1 && a[(v * T.width + q + 1) * 4 + 3] >= 128) q++; } else { l = 0; q = T.width - 1; while (l < q && a[(v * T.width + l) * 4 + 3] < 128) l++; while (q > l && a[(v * T.width + q) * 4 + 3] < 128) q--; } if (Math.abs(q + l - 2 * mid) > 5 * K) { const z = Math.max(mid - l, q - mid); l = mid - z; q = mid + z; } const t = Math.max(0, Math.min(1, (y - hem + 3 * K) / (27 * K))), e = 1 - (1 - t) ** 1.7, L = l + ox2 + .4 * K, R = q + ox2 - .4 * K, x0 = L + (pl - L) * e, x1 = R + (pr - R) * e; if (L > pl && x0 > 0) p.clearRect(0, yy, x0, 1); if (R < pr && x1 < B.width) p.clearRect(x1, yy, B.width - x1, 1); } }
   const I = c.in || c.u;   // 속에 받친 옷: 목 안쪽 + 밑단·소매 띠
   if (I && !SO) {
-    const isIn = !!c.in, band = !tuck && (isIn || bandShow(c)), long = isIn || I.sub === '긴팔티', collar = isIn && (I.collar || /셔츠/.test(I.sub)), v = /브이넥/.test(c.t.memo || ''), N = WPT[bid(c.t)]?.n || [.385, .615, v ? .16 : .09, v ? 'v' : ''];
+    const isIn = !!c.in, band = !tuck && (isIn || bandShow(c)), long = isIn ? !['반팔티', '민소매'].includes(I.sub) : I.sub === '긴팔티', collar = isIn && (I.collar || /셔츠/.test(I.sub)), v = /브이넥/.test(c.t.memo || ''), N = WPT[bid(c.t)]?.n || [.385, .615, v ? .16 : .09, v ? 'v' : ''];
     const S = await fit(I, wCm(I, isIn ? 'in' : 'u')), w = T.width, h = T.height, pad = Math.round(6 * K), up = Math.round((collar ? 4.2 : 3) * K), o = wCanvas(w, h + pad + up), g = o.getContext('2d'), [l, r, d] = N;
     const M = wCanvas(w, h + pad + up), m = M.getContext('2d'), mk = f => { m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, w, M.height); f(); };   // 보이는 자리
     const sx = (w - S.width) / 2, sy = up - (collar ? 3.4 : -.6) * K;
